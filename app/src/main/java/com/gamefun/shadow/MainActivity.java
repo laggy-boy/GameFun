@@ -1,0 +1,209 @@
+package com.gamefun.shadow;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayInputStream;
+
+public class MainActivity extends Activity {
+    private WebView web;
+    private SharedPreferences prefs;
+    private boolean foreground;
+    private static final String ORIGIN = "https://app.gamefun.local/";
+    private static final int PICK_AUDIO = 41;
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        prefs = getSharedPreferences("gamefun", MODE_PRIVATE);
+        FrameLayout container = new FrameLayout(this);
+        container.setBackgroundColor(Color.rgb(18, 21, 28));
+        // Android 15+ draws edge to edge: keep all controls inside system bars/cutouts.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            container.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        } else container.setFitsSystemWindows(true);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(18, 21, 28));
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !request.getUrl().toString().startsWith(ORIGIN);
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String path = uri.getPath();
+                if ("app.gamefun.local".equals(uri.getHost()) && "https".equals(uri.getScheme()) && path != null) {
+                    String asset = path.equals("/") ? "index.html" : path.substring(1);
+                    if (asset.equals("index.html") || asset.equals("styles.css") || asset.equals("engine.js") || asset.equals("app.js")) {
+                        try {
+                            String mime = asset.endsWith(".js") ? "application/javascript" : asset.endsWith(".css") ? "text/css" : "text/html";
+                            return new WebResourceResponse(mime, "UTF-8", getAssets().open(asset));
+                        } catch (Exception ignored) { }
+                    }
+                }
+                return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", null, new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                view.evaluateJavascript("window.GameFunLifecycle && window.GameFunLifecycle(" + foreground + ")", null);
+            }
+        });
+        container.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(container);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+        web.loadUrl(ORIGIN);
+        CareReminder.schedule(this);
+    }
+
+    private void message(String value) {
+        web.evaluateJavascript("window.NativeMessage && window.NativeMessage(" + JSONObject.quote(value) + ")", null);
+    }
+    public class Bridge {
+        @JavascriptInterface public String loadState() { return prefs.getString("state", ""); }
+        @JavascriptInterface public boolean saveState(String state) {
+            if (state == null || state.length() > 131072) return false;
+            try {
+                JSONObject value = new JSONObject(state);
+                if (value.optInt("schema") != 1) return false;
+                boolean saved = prefs.edit().putString("state", state).commit();
+                if (saved) CareReminder.schedule(MainActivity.this);
+                return saved;
+            } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public void pickMusic() {
+            runOnUiThread(() -> {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*");
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(pick, PICK_AUDIO); }
+                catch (Exception e) { message("No audio file picker is installed on this device."); }
+            });
+        }
+        @JavascriptInterface public String musicStatus() {
+            try {
+                JSONObject status = new JSONObject();
+                status.put("tracks", new JSONArray(prefs.getString("tracks", "[]")));
+                status.put("playing", MusicService.playing);
+                status.put("index", prefs.getInt("trackIndex", 0));
+                status.put("volume", prefs.getInt("volume", 70));
+                status.put("error", prefs.getString("musicError", ""));
+                return status.toString();
+            } catch (Exception ignored) { return "{}"; }
+        }
+        @JavascriptInterface public void music(String action, int value) {
+            if (!(action.equals("toggle") || action.equals("next") || action.equals("previous") || action.equals("stop") || action.equals("select") || action.equals("volume"))) return;
+            runOnUiThread(() -> {
+                if (action.equals("volume")) {
+                    prefs.edit().putInt("volume", Math.max(0, Math.min(100, value))).apply();
+                    if (MusicService.instance != null) MusicService.instance.updateVolume();
+                    return;
+                }
+                if (action.equals("stop")) {
+                    prefs.edit().putInt("musicPosition", 0).apply();
+                    stopService(new Intent(MainActivity.this, MusicService.class)); return;
+                }
+                Intent intent = new Intent(MainActivity.this, MusicService.class).setAction(action).putExtra("index", value);
+                try { startForegroundService(intent); }
+                catch (Exception e) { message("Open the app to start music playback."); }
+            });
+        }
+        @JavascriptInterface public void requestNotifications() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
+                else { CareReminder.schedule(MainActivity.this); message("Care reminders are enabled in GameFun. Check Android notification settings if needed."); }
+            });
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_AUDIO || result != RESULT_OK || data == null) return;
+        try {
+            JSONArray tracks = new JSONArray(prefs.getString("tracks", "[]"));
+            int count = data.getClipData() != null ? data.getClipData().getItemCount() : 1;
+            for (int i = 0; i < count && tracks.length() < 50; i++) {
+                Uri uri = data.getClipData() != null ? data.getClipData().getItemAt(i).getUri() : data.getData();
+                if (uri == null || !"content".equals(uri.getScheme())) continue;
+                boolean duplicate = false;
+                for (int j = 0; j < tracks.length(); j++) if (tracks.getJSONObject(j).getString("uri").equals(uri.toString())) duplicate = true;
+                if (duplicate) continue;
+                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+                catch (SecurityException e) { message("This provider cannot retain access to that track. Choose a local audio file."); continue; }
+                String name = "Audio track " + (tracks.length() + 1);
+                try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0);
+                }
+                JSONObject track = new JSONObject(); track.put("uri", uri.toString()); track.put("title", name);
+                tracks.put(track);
+            }
+            prefs.edit().putString("tracks", tracks.toString()).apply();
+            message("Music library updated. Tap a track to play.");
+        } catch (Exception e) { message("Could not import this file. Try a local MP3, AAC or OGG file."); }
+    }
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == 42) message(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? "Care reminders enabled." : "Notifications are off in Android settings. Your progress still saves.");
+    }
+    @Override protected void onPause() {
+        foreground = false;
+        if (web != null) web.evaluateJavascript("window.GameFunLifecycle && window.GameFunLifecycle(false)", ignored -> {
+            if (!foreground && web != null) { web.onPause(); web.pauseTimers(); }
+        });
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        if (web != null) {
+            web.onResume(); web.resumeTimers();
+            web.evaluateJavascript("window.GameFunLifecycle && window.GameFunLifecycle(true)", null);
+        }
+    }
+    // The platform callback above handles API 33+. This override is only for API 26–32.
+    @SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed() { handleBack(); }
+    private void handleBack() {
+        web.evaluateJavascript("window.GameFunBack ? window.GameFunBack() : false", handled -> {
+            if (!"true".equals(handled)) moveTaskToBack(true);
+        });
+    }
+    @Override protected void onDestroy() {
+        if (web != null) { web.removeJavascriptInterface("Android"); web.destroy(); web = null; }
+        super.onDestroy();
+    }
+}

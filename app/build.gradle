@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.gamefun.shadow'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.gamefun.shadow'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    def signingFile = rootProject.file('signing.properties')
+    def environmentKey = System.getenv('GAMEFUN_KEYSTORE')
+    if (signingFile.exists() || environmentKey) {
+        def signing = new Properties()
+        if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+        else {
+            signing['storeFile'] = environmentKey
+            signing['storePassword'] = System.getenv('GAMEFUN_STORE_PASSWORD')
+            signing['keyAlias'] = System.getenv('GAMEFUN_KEY_ALIAS') ?: 'gamefun'
+            signing['keyPassword'] = System.getenv('GAMEFUN_KEY_PASSWORD')
+        }
+        signingConfigs {
+            release {
+                storeFile rootProject.file(signing['storeFile'])
+                storePassword signing['storePassword']
+                keyAlias signing['keyAlias']
+                keyPassword signing['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingFile.exists() || environmentKey) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError true }
+}

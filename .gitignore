@@ -1,0 +1,12 @@
+.tools/
+.gradle/
+**/build/
+local.properties
+node_modules/
+*.jks
+*.keystore
+signing.properties
+.signing/
+release/*
+!release/.gitkeep
+.qa/
