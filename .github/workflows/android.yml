@@ -19,8 +19,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Install required Android packages
-        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Prepare Android SDK
+        run: bash scripts/setup-android-ci.sh
       - run: chmod +x gradlew
       - uses: gradle/actions/setup-gradle@v6
       - run: npm ci

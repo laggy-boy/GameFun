@@ -17,7 +17,7 @@ try {
     $account = Invoke-RestMethod -Uri 'https://api.github.com/user' -Headers $headers
     if ($account.login -ne 'laggy-boy') { throw 'The saved account does not match laggy-boy.' }
     $metadata = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo" -Headers $headers
-    $releases = @(Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers)
+    $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers
     if ($Inspect) {
         Write-Output "Verified account: $($account.login)"
         Write-Output "Repository: $($metadata.html_url)"
@@ -26,7 +26,8 @@ try {
             foreach ($asset in $release.assets) { Write-Output "Asset: $($asset.name) ($($asset.size) bytes)" }
         }
         $runs = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/actions/runs?per_page=5" -Headers $headers
-        foreach ($run in $runs.workflow_runs) {
+        $localHead = (git -C $project rev-parse HEAD).Trim()
+        foreach ($run in ($runs.workflow_runs | Where-Object { $_.head_sha -eq $localHead })) {
             Write-Output "Workflow: $($run.name) · $($run.head_sha.Substring(0,7)) · $($run.status)/$($run.conclusion) · $($run.html_url)"
             if ($run.conclusion -eq 'failure') {
                 $jobs = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/actions/runs/$([long]$run.id)/jobs" -Headers $headers
