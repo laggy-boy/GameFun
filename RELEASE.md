@@ -1,28 +1,28 @@
-# Release GameFun 1.0.0 on GitHub
+# Release GameFun 2.0.0 on GitHub
 
-The Android package is `com.gamefun.shadow`, version name `1.0.0`, version code `1`, minimum Android 8.0/API 26, target API 36. The application ID is your app’s permanent update identity. Change it before your first public release if you want to use your own reverse-domain name.
+The Android package is `com.gamefun.shadow`, version name `2.0.0`, version code `2`, minimum Android 8.0/API 26, target API 36. Keep the same package ID and existing signing key so version 1 users can upgrade without uninstalling or losing data.
 
 ## Local APK
 
 1. Build with `./scripts/build.ps1 -Release`.
-2. Install `release/GameFun-v1.0.0.apk` on a physical Android device and follow [the device checklist](#device-checklist).
-3. Create a GitHub repository and push the source files. All generated tools, build outputs, and private signing files are excluded by `.gitignore`.
-4. Create a GitHub release tagged `v1.0.0`, title it **GameFun 1.0.0**, and attach `GameFun-v1.0.0.apk` and `GameFun-v1.0.0.apk.sha256`. Use `CHANGELOG.md` as the release description.
+2. Install `release/GameFun-v2.0.0.apk` on a physical Android device and follow [the device checklist](#device-checklist).
+3. Push the reviewed source to `laggy-boy/GameFun`. All generated tools, build outputs, and private signing files are excluded by `.gitignore`.
+4. Create a GitHub release tagged `v2.0.0`, title it **GameFun 2.0.0**, and attach `GameFun-v2.0.0.apk` and `GameFun-v2.0.0.apk.sha256`. Use `RELEASE_NOTES.md` as the release description.
 
 The APK is signed with a locally generated, dedicated release key, not Android’s debug key. **Privately back up `.signing/gamefun-release.jks` and `signing.properties` together.** The password is generated randomly and stored in that ignored properties file. Losing the key prevents compatible updates. Do not upload either file, or a zip of this entire working folder, to GitHub.
 
-For future releases, increase `versionCode` and `versionName` in `app/build.gradle`, update artifact names and tag filters, and sign with the same key. The workflow intentionally only publishes `v1.0.0` until you update it for the next version.
+For future releases, increase `versionCode` and `versionName` in `app/build.gradle`, update artifact names and tag filters, and sign with the same key. Build scripts derive artifact names from package.json. Keep package.json and the Android version name synchronized.
 
-## Automatic tagged release
+## Optional GitHub Actions release
 
-Configure these repository Actions secrets before pushing the tag:
+Configure these repository Actions secrets before running the signed release workflow:
 
 - `ANDROID_KEYSTORE_BASE64`: Base64 encoding of the private `.jks` file.
 - `ANDROID_STORE_PASSWORD`: `storePassword` from `signing.properties`.
 - `ANDROID_KEY_ALIAS`: `gamefun` for the generated key.
 - `ANDROID_KEY_PASSWORD`: `keyPassword` from `signing.properties`.
 
-The included `release.yml` runs tests, builds and verifies a signed APK, and publishes it when tag `v1.0.0` is pushed. No repository or GitHub release has been created by the local build. If you use the manual release method, you can omit signing secrets and attach the local APK yourself; the automatic workflow needs the secrets to succeed.
+The included `release.yml` is started explicitly from GitHub Actions using Run workflow, with tag v2.0.0. It runs tests, builds and verifies a signed APK, and publishes the release. It does not rerun on a tag created while publishing a locally built release. For local publication, scripts/github-release.ps1 -Publish uploads the signed APK, source archive, and checksums using Git Credential Manager. It refuses to overwrite an existing release or publish uncommitted/unpushed changes.
 
 For an existing key, create an ignored `signing.properties`:
 
@@ -37,10 +37,13 @@ CI can instead provide `GAMEFUN_KEYSTORE` (absolute key path), `GAMEFUN_STORE_PA
 
 ## Device checklist
 
-- Install the signed APK; verify all four tabs, food purchases, tasks, Snake touch controls, Memory, AFK, and Lucky slots.
+- Install the signed APK; verify all four tabs, food purchases, tasks, Snake touch controls, Guess the Number, Rock Paper Scissors, AFK, and Lucky slots.
 - Start Snake, leave via Home, reopen, and resume the same paused board.
 - Start AFK, close the app, return after two minutes, and verify earnings. Test the two-hour tax boundary and hunger transitions.
 - Add local music, lock the phone, check playback and notification controls. Disconnect headphones and verify audio pauses. Test another app requesting audio focus.
+- Scan a library with more than 50 MP3s, including an SD card if present; search for and play a track near the end. Repeat the scan and check for duplicates.
+- Choose a folder with MP3s nested several levels deep. Reopen the app and rescan. Deny audio permission and verify folder scanning and individual import still work.
+- Install 2.0.0 over 1.0.0 without uninstalling and verify the pet, food, tasks, points, Snake board, and existing music imports remain.
 - Grant care notifications, leave the app, and check a reminder. Deny permission and verify the rest of the app still works.
 - Rotate, try a small screen and increased font size, reboot, and reopen. Confirm progress is retained.
 - Test a future signed upgrade with an increased version code. Never substitute a new signing key for an existing release.

@@ -6,12 +6,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.OpenableColumns;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -22,9 +20,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
-import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
 
 public class MainActivity extends Activity {
     private WebView web;
@@ -32,6 +30,7 @@ public class MainActivity extends Activity {
     private boolean foreground;
     private static final String ORIGIN = "https://app.gamefun.local/";
     private static final int PICK_AUDIO = 41;
+    private static final int PICK_FOLDER = 43, AUDIO_ACCESS = 44;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -113,15 +112,25 @@ public class MainActivity extends Activity {
                 catch (Exception e) { message("No audio file picker is installed on this device."); }
             });
         }
+        @JavascriptInterface public void scanMusic() {
+            runOnUiThread(() -> {
+                String permission = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE;
+                if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{permission}, AUDIO_ACCESS);
+                else MusicLibrary.get(MainActivity.this).scan(true);
+            });
+        }
+        @JavascriptInterface public void pickMusicFolder() {
+            runOnUiThread(() -> {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+                try { startActivityForResult(pick, PICK_FOLDER); }
+                catch (Exception e) { message("A folder picker is not available on this device."); }
+            });
+        }
+        @JavascriptInterface public String musicLibrary() { return MusicLibrary.get(MainActivity.this).json(); }
         @JavascriptInterface public String musicStatus() {
             try {
-                JSONObject status = new JSONObject();
-                status.put("tracks", new JSONArray(prefs.getString("tracks", "[]")));
-                status.put("playing", MusicService.playing);
-                status.put("index", prefs.getInt("trackIndex", 0));
-                status.put("volume", prefs.getInt("volume", 70));
-                status.put("error", prefs.getString("musicError", ""));
-                return status.toString();
+                return MusicLibrary.get(MainActivity.this).status().toString();
             } catch (Exception ignored) { return "{}"; }
         }
         @JavascriptInterface public void music(String action, int value) {
@@ -152,32 +161,31 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK_AUDIO || result != RESULT_OK || data == null) return;
-        try {
-            JSONArray tracks = new JSONArray(prefs.getString("tracks", "[]"));
+        if (result != RESULT_OK || data == null) return;
+        if (request == PICK_FOLDER && data.getData() != null) {
+            try {
+                getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                MusicLibrary.get(this).addFolder(data.getData());
+            } catch (Exception e) { message("Could not keep access to this folder. Choose a local music folder."); }
+            return;
+        }
+        if (request == PICK_AUDIO) {
+            ArrayList<Uri> uris = new ArrayList<>();
             int count = data.getClipData() != null ? data.getClipData().getItemCount() : 1;
-            for (int i = 0; i < count && tracks.length() < 50; i++) {
+            for (int i = 0; i < count; i++) {
                 Uri uri = data.getClipData() != null ? data.getClipData().getItemAt(i).getUri() : data.getData();
-                if (uri == null || !"content".equals(uri.getScheme())) continue;
-                boolean duplicate = false;
-                for (int j = 0; j < tracks.length(); j++) if (tracks.getJSONObject(j).getString("uri").equals(uri.toString())) duplicate = true;
-                if (duplicate) continue;
-                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-                catch (SecurityException e) { message("This provider cannot retain access to that track. Choose a local audio file."); continue; }
-                String name = "Audio track " + (tracks.length() + 1);
-                try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                    if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0);
-                }
-                JSONObject track = new JSONObject(); track.put("uri", uri.toString()); track.put("title", name);
-                tracks.put(track);
+                if (uri != null && "content".equals(uri.getScheme())) uris.add(uri);
             }
-            prefs.edit().putString("tracks", tracks.toString()).apply();
-            message("Music library updated. Tap a track to play.");
-        } catch (Exception e) { message("Could not import this file. Try a local MP3, AAC or OGG file."); }
+            MusicLibrary.get(this).importFiles(uris);
+        }
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == 42) message(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? "Care reminders enabled." : "Notifications are off in Android settings. Your progress still saves.");
+        if (request == AUDIO_ACCESS) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) MusicLibrary.get(this).scan(true);
+            else message("Audio access was not granted. Use Scan a folder or Add files to choose music yourself.");
+        }
     }
     @Override protected void onPause() {
         foreground = false;

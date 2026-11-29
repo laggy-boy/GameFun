@@ -1,24 +1,28 @@
-# GameFun 1.0.0 validation
+# GameFun 2.0.0 validation
 
-Completed on 29 November 2026:
+## Completed locally
 
-- `npm test`: 12 game-engine tests passed, covering offline hunger/death, sleeping grace, AFK/tax ordering and partial minutes, food cooldowns/bonuses, menu timer pauses, clock rollback, casino payouts, Snake rules and save recovery.
-- `npm run check`: both application JavaScript files passed Node syntax checks.
-- `npm run test:ui`: 9 Playwright interaction tests passed in installed Microsoft Edge with a mobile viewport. Screen widths 320, 390 and 600 pixels were checked for horizontal overflow. Tests cover navigation, tasks and text escaping, shopping/feeding, Memory rewards, paused Snake recovery, AFK after a process restart, sleep/reset, the Android back-navigation JavaScript contract, and Lucky slots.
-- Home and Arcade browser screenshots were rendered and visually inspected. Screenshots are development previews, not Android device captures.
-- `scripts/build.ps1 -Release`: Android release APK compiled and Android release lint passed with zero errors. Lint retains informational warnings for the pinned toolchain and deliberately enabled JavaScript in the bundled, restricted WebView.
-- Android `apksigner verify --verbose --print-certs`: release APK signature verified using APK signature scheme v2, with the dedicated 4096-bit RSA GameFun release key.
-- Android `aapt dump badging`: package `com.gamefun.shadow`, version name `1.0.0`, version code `1`, minimum SDK `26`, target SDK `36`.
-- Release APK checksum generated, and source archive checked to exclude signing keys, passwords, local tools, caches, and build outputs.
+- **18 game-engine tests:** original pet/AFK/tax/food/Snake rules, v1 save migration, Guess the Number rewards/hints/input handling, all RPS combinations, drawn/lost matches, and prevention of duplicate rewards after restoring completed games.
+- **13 Playwright UI tests:** navigation at widths 320/390/600, tasks and escaped text, purchases/feeding, new-game persistence and rewards, Memory removal with retained possessions, Snake/background recovery, AFK catch-up, sleep/reset/back behavior, slots, and both new games at 320 pixels wide.
+- **Large-library UI:** a mocked native bridge supplies 6,000 tracks. The test scrolls to, searches for, and plays track 6,000, checks its actual playback index, and exercises the Scan device action.
+- **11 native Java catalog checks:** 10,000 tracks retained, selecting beyond track 50, duplicate scans, equivalent-file keys, uncapped imports, selection after sorting, stale scanned-entry replacement, manual-import preservation, and MP3 detection.
+- JavaScript syntax checks passed.
+- Signed Android release build and release lint passed with zero errors. Informational warnings remain for the pinned build toolchain and the deliberately enabled, restricted local WebView.
+- Android APK signature verified, and the signing certificate compared with the version 1.0.0 APK to ensure upgrade identity is unchanged.
+- APK manifest checked for package `com.gamefun.shadow`, version name `2.0.0`, version code `2`, minimum SDK 26, and target SDK 36.
+- APK/source archive SHA-256 checksums generated and verified. Public source archive checked for required source files and exclusion of signing files, private keys, caches, and build outputs.
+- Browser screenshots of Home, Arcade, Guess the Number, RPS, and Music rendered for visual inspection.
 
-No physical Android device or emulator was connected. Installation, OS background lifecycle, file-picker grants, audio focus, screen-off music playback, reminder delivery, and a signed app upgrade have **not** been exercised on an Android device. Follow the checklist in `RELEASE.md` before publishing broadly. Browser tests simulate lifecycle calls and persisted restarts; they do not exercise Android’s process manager or notification subsystem.
+## Physical-device checks still required
+
+No Android device or emulator is attached. The MediaStore query, recursive DocumentsProvider traversal, Android audio/storage permission prompts, persisted grants after reboot, real screen-off playback, notification delivery, and actual installation over version 1.0.0 have **not** been exercised on Android here. The native catalog tests verify playlist logic; the browser tests use a mocked bridge and cannot prove Android provider or process-manager behavior. Follow the device checklist in `RELEASE.md` before relying on those OS integrations.
 
 ## Signing identity
 
-Certificate SHA-256 fingerprint:
+The existing version 1 release key is reused. Its public certificate SHA-256 fingerprint is:
 
 ```text
 07cc9a38305c19b48fb6e2a8b2f6a08df13fbdfbfea7361f923be1073ab40622
 ```
 
-This is a public certificate fingerprint, not the private signing key. Privately retain the local `.signing/` directory and `signing.properties` for future updates.
+The local `.signing/` directory and `signing.properties` must remain private and backed up for future updates.

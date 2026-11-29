@@ -67,7 +67,50 @@ test('snake rewards exactly once and restores paused board state', () => {
 test('corrupt saves safely start a fresh pet', () => {
   assert.equal(E.load('{bad', start).stock[0], 2);
   assert.equal(E.load('{"schema":1,"nextHunger":1,"nextTax":2,"stock":[]}', start).hunger, 0);
-  const s = E.create(start); s.snake = {body:[]}; s.memory = {deck:[]};
+  const s = E.create(start); s.snake = {body:[]}; s.memory = {deck:[]}; s.guess = {secret:8}; s.rps = {playerScore:100};
   const restored = E.load(JSON.stringify(s), start);
-  assert.equal(restored.snake, null); assert.equal(restored.memory, null);
+  assert.equal(restored.snake, null); assert.equal(restored.memory, undefined);
+  assert.equal(restored.guess, null); assert.equal(restored.rps, null);
+});
+test('v1 upgrade removes Memory and preserves all other progress', () => {
+  const old = {...E.create(start), points:450, hunger:50, stock:[8,2,1], memory:{deck:[1]}, page:'memory', tasks:[{id:'1',text:'Keep me'}]};
+  const restored = E.load(JSON.stringify(old), start);
+  assert.equal(restored.page, 'arcade'); assert.equal('memory' in restored, false);
+  assert.equal(restored.points, 450); assert.deepEqual(restored.stock, [8,2,1]); assert.equal(restored.tasks[0].text, 'Keep me');
+});
+test('Guess the Number pays exactly 20/10/5 for the first/second/third try', () => {
+  for (const [misses, expected] of [[[],20],[[1],10],[[1,2],5]]) {
+    const s = E.create(start); E.startGuess(s, () => .99);
+    for (const miss of misses) assert.equal(E.guessNumber(s, miss).reward, 0);
+    assert.equal(E.guessNumber(s, 5).reward, expected); assert.equal(s.points, expected);
+    assert.equal(E.guessNumber(s, 5), null); assert.equal(s.points, expected);
+  }
+});
+test('guess hints, invalid inputs, repeated guesses, and three misses', () => {
+  const s = E.create(start); E.startGuess(s, () => .5);
+  assert.equal(s.guess.secret, 3); assert.equal(E.guessNumber(s, 0), null);
+  assert.equal(E.guessNumber(s, 1).hint, 'Too low'); assert.equal(E.guessNumber(s, 1), null);
+  assert.equal(E.guessNumber(s, 5).hint, 'Too high'); assert.equal(E.guessNumber(s, 4).over, true);
+  assert.equal(E.guessNumber(s, 3), null); assert.equal(s.points, 0);
+});
+test('new game progress restores and cannot repay a finished game', () => {
+  const s = E.create(start); E.startGuess(s, () => .99); E.guessNumber(s, 1); E.startRps(s);
+  for (let i = 0; i < 4; i++) E.playRps(s, 3, 1);
+  const restored = E.load(JSON.stringify(s), start);
+  assert.equal(E.guessNumber(restored, 5).reward, 10);
+  assert.equal(E.playRps(restored, 3, 1).reward, 50);
+  const complete = E.load(JSON.stringify(restored), start);
+  assert.equal(E.playRps(complete, 3, 1), null); assert.equal(E.guessNumber(complete, 5), null); assert.equal(complete.points, 60);
+});
+test('RPS implements every pair according to the source controls', () => {
+  const results = [[0,1,-1],[-1,0,1],[1,-1,0]];
+  for (let p = 1; p <= 3; p++) for (let shadow = 1; shadow <= 3; shadow++) assert.equal(E.rpsResult(p, shadow), results[p-1][shadow-1]);
+  assert.equal(E.rpsResult(4,1), null);
+});
+test('RPS draws do not advance scores and losing a match awards nothing', () => {
+  const s = E.create(start); E.startRps(s);
+  for (let i = 0; i < 9; i++) E.playRps(s, 1, 1);
+  assert.equal(s.rps.playerScore, 0); assert.equal(s.rps.shadowScore, 0);
+  for (let i = 0; i < 5; i++) E.playRps(s, 1, 3);
+  assert.equal(s.rps.shadowScore, 5); assert.equal(s.points, 0); assert.equal(E.playRps(s, 3, 1), null);
 });

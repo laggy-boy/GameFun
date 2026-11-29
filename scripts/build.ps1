@@ -1,6 +1,7 @@
 param([switch]$Release)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
+$version = (Get-Content -LiteralPath (Join-Path $project 'package.json') -Raw | ConvertFrom-Json).version
 $toolRoot = Join-Path $project '.tools'
 if (Test-Path -LiteralPath (Join-Path $toolRoot 'jdk')) {
     $env:JAVA_HOME = (Get-ChildItem (Join-Path $toolRoot 'jdk') -Directory | Select-Object -First 1).FullName
@@ -23,10 +24,10 @@ $out = Join-Path $project 'release'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 if ($Release) {
     $apk = Join-Path $project 'app\build\outputs\apk\release\app-release.apk'
-    $name = 'GameFun-v1.0.0.apk'
+    $name = "GameFun-v$version.apk"
 } else {
     $apk = Join-Path $project 'app\build\outputs\apk\debug\app-debug.apk'
-    $name = 'GameFun-v1.0.0-debug.apk'
+    $name = "GameFun-v$version-debug.apk"
 }
 $destination = Join-Path $out $name
 Copy-Item -LiteralPath $apk -Destination $destination -Force

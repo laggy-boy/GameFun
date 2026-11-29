@@ -5,9 +5,11 @@
   const icon = (name, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const escape = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const read = () => { try { return native ? Android.loadState() : localStorage.getItem('gamefun-v1'); } catch { return ''; } };
-  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'memory', 'afk', 'casino'].includes(state.page) ? state.page : 'pet';
+  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'guess', 'rps', 'afk', 'casino'].includes(state.page) ? state.page : 'pet';
   let visible = !document.hidden, snake = new E.Snake(state.snake), running = false, modal = '', lastSave = 0, lastStep = 0;
-  let toastTimeout, memoryTimeout, casinoResult = '', music = { tracks: [], playing: false, index: 0, volume: 70 };
+  let toastTimeout, casinoResult = '', music = { tracks: [], playing: false, index: 0, volume: 70, revision: -1 };
+  let musicQuery = '', musicScroll = 0, filteredTracks = [];
+  let musicNeedsRender = false;
   E.advance(state);
   const format = ms => {
     const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -28,7 +30,7 @@
     } catch { toast('Progress could not be saved. Free up some device storage.'); }
   }
   function frozen() {
-    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'memory', 'casino', 'music'].includes(page) || modal === 'feed');
+    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'guess', 'rps', 'casino', 'music'].includes(page) || modal === 'feed');
   }
   function advance(freeze = frozen()) {
     const before = state.dead;
@@ -38,7 +40,8 @@
   }
   function go(next) {
     advance(); running = false; page = next;
-    if (next === 'memory') ensureMemory();
+    if (next === 'guess' && !state.guess) E.startGuess(state);
+    if (next === 'rps' && !state.rps) E.startRps(state);
     if (next === 'music') refreshMusic();
     render(); save(); window.scrollTo(0, 0);
   }
@@ -84,9 +87,10 @@
     return `<p class="eyebrow">TAKE A WELL-EARNED BREAK</p><div class="page-heading"><div><h1>Little games.<br><span>Big cat energy.</span></h1><p class="sub">Play a little. Fill Shadow’s bowl.</p></div></div>
       <div class="game-grid">
       <button class="game-card lime" data-page="snake"><span class="number">01 / CLASSIC</span><div class="game-art"><div class="pixel-snake"></div></div><h2>Snake</h2><p>10 points / apple</p><span class="round-arrow">${icon('arrow')}</span></button>
-      <button class="game-card lilac" data-page="memory"><span class="number">02 / BRAIN BREAK</span><div class="game-art">✦ ✧</div><h2>Memory</h2><p>Match pairs, earn up to 100</p><span class="round-arrow">${icon('arrow')}</span></button>
-      <button class="game-card peach" data-page="afk"><span class="number">03 / SLOW DOWN</span><div class="game-art">z<span style="font-size:30px">z</span></div><h2>AFK lounge</h2><p>10 points / minute</p><span class="round-arrow">${icon('arrow')}</span></button>
-      <button class="game-card blue" data-page="casino"><span class="number">04 / FEELING LUCKY</span><div class="game-art" style="font-size:36px">7 7 7</div><h2>Lucky slots</h2><p>Just points. Just for fun.</p><span class="round-arrow">${icon('arrow')}</span></button></div>
+      <button class="game-card peach" data-page="afk"><span class="number">02 / SLOW DOWN</span><div class="game-art">z<span style="font-size:30px">z</span></div><h2>AFK lounge</h2><p>10 points / minute</p><span class="round-arrow">${icon('arrow')}</span></button>
+      <button class="game-card lilac" data-page="guess"><span class="number">03 / A LITTLE HUNCH</span><div class="game-art">1…5</div><h2>Guess the Number</h2><p>3 tries. Up to 20 points.</p><span class="round-arrow">${icon('arrow')}</span></button>
+      <button class="game-card blue" data-page="rps"><span class="number">04 / YOU VS SHADOW</span><div class="game-art">✊ ✌</div><h2>Rock Paper Scissors</h2><p>First to 5. Win 50 points.</p><span class="round-arrow">${icon('arrow')}</span></button>
+      <button class="game-card wide" data-page="casino"><span class="number">05 / FEELING LUCKY</span><div class="game-art" style="font-size:36px">7 7 7</div><h2>Lucky slots</h2><p>Just points. Just for fun.</p><span class="round-arrow">${icon('arrow')}</span></button></div>
       <div class="note"><strong>Shadow’s house rules</strong><br>Hunger pauses in the arcade while this screen is open, unless AFK is on. Every 2 hours, tax resets your points to zero. Food, tasks and records stay safe.<br><span id="tax-clock"></span></div>`;
   }
   const back = () => '<button class="back" data-page="arcade">← Back to arcade</button>';
@@ -97,17 +101,18 @@
       <div class="dpad" aria-label="Snake direction controls"><button data-dir="0,-1" aria-label="Up">↑</button><button data-dir="-1,0" aria-label="Left">←</button><button data-dir="0,1" aria-label="Down">↓</button><button data-dir="1,0" aria-label="Right">→</button></div>
       <p class="small" style="text-align:center">Avoid the walls and your tail. Apples bank points instantly.<br>Leaving the app pauses your game.</p>`;
   }
-  function ensureMemory(reset = false) {
-    if (state.memory && !reset) return;
-    const deck = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5];
-    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-    state.memory = { deck, matched: [], open: [], moves: 0, rewarded: false };
+  function guessPage() {
+    if (!state.guess) E.startGuess(state);
+    const g = state.guess, won = g.attempts.includes(g.secret), over = won || g.attempts.length === 3, last = g.attempts.at(-1);
+    const message = won ? `You found it! +${[20, 10, 5][g.attempts.length - 1]} points.` : over ? `Shadow’s number was ${g.secret}. Another little try?` : last ? `${last < g.secret ? 'Too low' : 'Too high'}! ${3 - g.attempts.length} ${g.attempts.length === 2 ? 'try' : 'tries'} left.` : 'Shadow picked a number from 1 to 5.';
+    return `${back()}<p class="eyebrow">TRUST YOUR LITTLE HUNCH</p><div class="page-heading"><h1>Guess the<br>Number<span>.</span></h1><span class="tag">Up to 20 points</span></div><div class="guess-orb">${over ? g.secret : '?'}</div><h2 class="game-message" role="status">${message}</h2><p class="small" style="text-align:center">${g.attempts.length} / 3 guesses used</p><div class="number-choices">${[1,2,3,4,5].map(n => `<button data-guess="${n}" class="${g.attempts.includes(n) ? 'used' : ''}" ${over || g.attempts.includes(n) ? 'disabled' : ''} aria-label="Guess ${n}">${n}</button>`).join('')}</div><button class="btn full ${over ? 'primary' : ''}" data-action="guess-reset">${over ? 'Play again' : 'New number'}</button><div class="note">Three guesses, one secret number. Win on your first guess for <strong>20 points</strong>, second for <strong>10</strong>, or third for <strong>5</strong>. Shadow gives a higher/lower hint after each miss. Your round saves when you leave.</div>`;
   }
-  function memoryPage() {
-    ensureMemory(); const m = state.memory, symbols = ['🐈', '🍒', '🐟', '🌙', '🍀', '🍄'];
-    return `${back()}<p class="eyebrow">A LITTLE MOMENT OF FOCUS</p><div class="page-heading"><h1>Memory<span>.</span></h1><span class="tag">10 / pair</span></div><div class="game-toolbar"><span class="small">${m.matched.length / 2} / 6 PAIRS · ${m.moves} MOVES</span><button class="btn compact" data-action="memory-reset">New game</button></div>
-      <div class="memory-grid">${m.deck.map((n, i) => { const show = m.open.includes(i) || m.matched.includes(i); return `<button class="memory-card ${m.matched.includes(i) ? 'matched' : show ? 'open' : ''}" data-card="${i}" aria-label="Card ${i + 1}${show ? ': ' + ['cat', 'cherries', 'fish', 'moon', 'clover', 'mushroom'][n] : ', face down'}" ${m.matched.includes(i) ? 'disabled' : ''}>${show ? symbols[n] : '✦'}</button>`; }).join('')}</div>
-      ${m.matched.length === 12 ? '<div class="result-banner">A perfect little match. +40 completion bonus!<br>100 points earned this round.</div>' : ''}<div class="note">Find the 6 matching pairs. Each pair earns 10 points, plus a 40-point bonus when you clear the board. Your board saves when you leave.</div>`;
+  function rpsPage() {
+    if (!state.rps) E.startRps(state);
+    const r = state.rps, over = r.playerScore === 5 || r.shadowScore === 5;
+    const symbols = ['', '✌️', '✋', '✊'], names = ['', 'Scissors', 'Paper', 'Rock'];
+    const message = over ? r.playerScore === 5 ? 'You won the match! +50 points.' : 'Shadow takes the match. A rematch?' : r.last ? r.last.result === 1 ? 'You win this round!' : r.last.result === -1 ? 'Shadow wins this round.' : 'A draw. Great minds think alike.' : 'Your move. Shadow is ready.';
+    return `${back()}<p class="eyebrow">A FRIENDLY LITTLE RIVALRY</p><div class="page-heading"><h1>Rock Paper<br>Scissors<span>.</span></h1><span class="tag">Win 50 points</span></div><div class="rps-score"><div><span>YOU</span><b id="rps-player">${r.playerScore}</b></div><small>FIRST TO 5</small><div><span>SHADOW</span><b id="rps-shadow">${r.shadowScore}</b></div></div><div class="rps-hands"><div><b>${r.last ? symbols[r.last.player] : '✦'}</b><span>${r.last ? names[r.last.player] : 'Your choice'}</span></div><small>vs</small><div><b>${r.last ? symbols[r.last.shadow] : '🐈'}</b><span>${r.last ? names[r.last.shadow] : 'Shadow’s choice'}</span></div></div><h2 class="game-message" role="status">${message}</h2><div class="rps-choices">${[3,2,1].map(n => `<button data-rps="${n}" ${over ? 'disabled' : ''} aria-label="Choose ${names[n]}"><b>${symbols[n]}</b><span>${names[n]}</span></button>`).join('')}</div><button class="btn full ${over ? 'primary' : ''}" data-action="rps-reset">${over ? 'Play a rematch' : 'Start a new match'}</button><div class="note">First to five round wins takes the match. Draws do not change the score. Win the match for <strong>50 points</strong>; individual rounds and unfinished matches pay nothing. Your match saves when you leave.</div>`;
   }
   function afkPage() {
     return `${back()}<p class="eyebrow">SLOW DOWN. YOU’VE EARNED IT.</p><div class="page-heading"><h1>The AFK lounge<span>.</span></h1><span class="tag">${state.afk ? 'Earning' : 'Off'}</span></div><p class="sub">Some things get better when you take a break.</p><div class="timer-orbit"><span>NEXT 10 POINTS IN</span><b id="afk-clock">${state.afk ? format(E.MINUTE - (Date.now() - state.afkAt)) : '1:00'}</b><span>${state.afk ? 'Go do your thing. We’ll keep count.' : 'Start a session to earn points.'}</span></div><button class="btn primary full" data-action="afk-toggle" ${state.dead ? 'disabled' : ''}>${icon(state.afk ? 'pause' : 'play')} ${state.afk ? 'End AFK session' : 'Start AFK session'}</button>
@@ -128,19 +133,46 @@
   }
   function refreshMusic() {
     if (!native) return;
-    try { music = { ...music, ...JSON.parse(Android.musicStatus()) }; } catch { }
+    try {
+      const status = JSON.parse(Android.musicStatus());
+      const tracks = status.revision !== music.revision ? JSON.parse(Android.musicLibrary()) : music.tracks;
+      music = { ...music, ...status, tracks };
+    } catch { }
   }
   function musicPage() {
     const title = music.tracks[music.index]?.title || 'A soundtrack for your day';
-    return `<p class="eyebrow">MAKE YOURSELF AT HOME</p><div class="page-heading"><h1>A little background<br><span>happiness.</span></h1></div><div class="album ${music.playing ? 'playing' : ''}" id="album"><div class="record"></div></div><div class="music-title"><h2 id="music-title">${escape(title)}</h2><p class="sub" id="music-sub">${music.playing ? 'Playing · current track loops' : music.tracks.length ? 'Your music, your little world.' : 'Bring your own favorite tunes.'}</p></div><div class="music-controls"><button data-music="previous" aria-label="Previous track">‹</button><button class="play" id="music-toggle" data-music="toggle" aria-label="Play or pause">${icon(music.playing ? 'pause' : 'play')}</button><button data-music="next" aria-label="Next track">›</button><button data-music="stop" aria-label="Stop playback">□</button></div><label class="volume">VOL <input id="volume" type="range" min="0" max="100" value="${music.volume}" aria-label="Music volume"><span id="volume-number">${music.volume}%</span></label><button class="btn full" data-action="pick-music">${icon('music')} Add music from your device</button><div id="music-tracks">${music.tracks.map((t, i) => `<button class="track ${i === music.index ? 'selected' : ''}" data-track="${i}"><span>${String(i + 1).padStart(2, '0')}</span><b>${escape(t.title)}</b>${i === music.index && music.playing ? '♫' : '›'}</button>`).join('')}</div><div class="note" id="music-note">${escape(music.error || (native ? 'Local audio only. Add up to 50 tracks. Playback continues with the screen off, with notification and lock-screen controls. Unplugging headphones pauses playback.' : 'Device music import and background playback are available in the Android app. This preview does not access your files.'))}</div>`;
+    return `<p class="eyebrow">MAKE YOURSELF AT HOME</p><div class="page-heading"><h1>A little background<br><span>happiness.</span></h1></div><div class="album ${music.playing ? 'playing' : ''}" id="album"><div class="record"></div></div><div class="music-title"><h2 id="music-title">${escape(title)}</h2><p class="sub" id="music-sub">${music.playing ? 'Playing · current track loops' : music.tracks.length ? 'Your music, your little world.' : 'Bring your own favorite tunes.'}</p></div><div class="music-controls"><button data-music="previous" aria-label="Previous track">‹</button><button class="play" id="music-toggle" data-music="toggle" aria-label="Play or pause">${icon(music.playing ? 'pause' : 'play')}</button><button data-music="next" aria-label="Next track">›</button><button data-music="stop" aria-label="Stop playback">□</button></div><label class="volume">VOL <input id="volume" type="range" min="0" max="100" value="${music.volume}" aria-label="Music volume"><span id="volume-number">${music.volume}%</span></label>
+      <button class="btn primary full" data-action="scan-music" ${music.scanning ? 'disabled' : ''}>${icon('music')} ${music.scanning ? 'Scanning your music…' : 'Scan device for MP3s'}</button><div class="actions"><button class="btn" data-action="pick-folder" ${music.scanning ? 'disabled' : ''}>Scan a folder</button><button class="btn" data-action="pick-music" ${music.scanning ? 'disabled' : ''}>＋ Add files</button></div>
+      <div class="section-head library-heading"><h2>Your whole collection</h2><span class="small" id="track-count">${count(music.tracks.length)} tracks · no limit</span></div><input id="music-search" type="search" placeholder="Find any track…" value="${escape(musicQuery)}" aria-label="Search all music tracks" autocomplete="off"><p class="small" id="music-found"></p><div id="music-tracks" role="list" tabindex="0" aria-label="Music library"><div id="track-spacer"></div></div>
+      <div class="note" id="music-note" role="status">${escape(music.error || music.notice || (native ? 'Scan the MP3s Android can share from your phone and SD card. For missing or unindexed files, choose a folder: its subfolders are scanned too. No 50-track cap. Playback continues with the screen off.' : 'Music scanning and playback are available in the Android app. This preview does not access your files.'))}</div>`;
+  }
+  function filterMusic() {
+    const query = musicQuery.toLocaleLowerCase();
+    filteredTracks = [];
+    music.tracks.forEach((track, index) => { if (track.title.toLocaleLowerCase().includes(query)) filteredTracks.push(index); });
+    $('#music-found').textContent = musicQuery ? `${count(filteredTracks.length)} matching ${filteredTracks.length === 1 ? 'track' : 'tracks'}` : 'Scroll through every track, or search your whole library.';
+  }
+  function drawTracks() {
+    const list = $('#music-tracks'), spacer = $('#track-spacer'); if (!list || !spacer) return;
+    const height = 56, start = Math.max(0, Math.floor(list.scrollTop / height) - 5), end = Math.min(filteredTracks.length, start + 24);
+    spacer.style.height = `${filteredTracks.length * height}px`;
+    spacer.innerHTML = filteredTracks.slice(start, end).map((index, offset) => `<div role="listitem" aria-posinset="${start + offset + 1}" aria-setsize="${filteredTracks.length}" style="position:absolute;top:${(start + offset) * height}px;left:0;right:0;height:${height}px"><button class="track ${index === music.index ? 'selected' : ''}" data-track="${index}" aria-label="Play ${escape(music.tracks[index].title)}"><span>${index + 1}</span><b>${escape(music.tracks[index].title)}</b>${index === music.index && music.playing ? '♫' : '›'}</button></div>`).join('');
+  }
+  function setupMusic() {
+    filterMusic();
+    const list = $('#music-tracks');
+    $('#track-spacer').style.height = `${filteredTracks.length * 56}px`;
+    list.scrollTop = musicScroll;
+    list.addEventListener('scroll', () => { musicScroll = list.scrollTop; drawTracks(); });
+    drawTracks();
   }
   function render() {
-    const pages = { pet, arcade, snake: snakePage, memory: memoryPage, afk: afkPage, casino: casinoPage, tasks: tasksPage, shop: shopPage, music: musicPage };
+    const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, tasks: tasksPage, shop: shopPage, music: musicPage };
     $('#main').innerHTML = pages[page]();
-    const nav = ['snake', 'memory', 'afk', 'casino'].includes(page) ? 'arcade' : page === 'shop' ? 'pet' : page;
+    const nav = ['snake', 'guess', 'rps', 'afk', 'casino'].includes(page) ? 'arcade' : page === 'shop' ? 'pet' : page;
     document.querySelectorAll('.bottom-nav button').forEach(b => { b.classList.toggle('active', b.dataset.page === nav); if (b.dataset.page === nav) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (page === 'snake') { drawSnake(); setupSwipe(); }
-    if (page === 'memory') hideMismatched();
+    if (page === 'music') setupMusic();
     updateLabels();
   }
   function updateLabels() {
@@ -167,7 +199,7 @@
     dialog('A little something tasty.', `<p>Hunger: ${state.hunger} / 150${state.hunger === 0 ? ' · Shadow is full right now.' : ''}</p>${foodRows()}<button class="btn full" data-action="shop-from-feed">${icon('bag')} Visit the pantry</button>`, 'feed');
   }
   function about() {
-    dialog('A small app. A little joy.', `<p>GameFun <strong class="accent">1.0.0</strong><br>Inspired by Shadow the Cat Termigotchi.</p><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><input id="reminders" type="checkbox" ${state.reminders ? 'checked' : ''}></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave.</p><p>Shadow gets 50 hungrier each hour. At 150 hunger while awake, Shadow passes away. Sleep gives a 24-hour grace period after hunger reaches 150. A fresh start keeps your food, tasks and records.</p><p>Every 2 hours, your points reset to zero — just like the original. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding and music screens unless AFK is on. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Your data stays on your device. No account. No ads. No network access. Uninstalling removes your saved progress.</p>`, 'about');
+    dialog('A small app. A little joy.', `<p>GameFun <strong class="accent">2.0.0</strong><br>Inspired by Shadow the Cat Termigotchi.</p><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><input id="reminders" type="checkbox" ${state.reminders ? 'checked' : ''}></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave.</p><p>Shadow gets 50 hungrier each hour. At 150 hunger while awake, Shadow passes away. Sleep gives a 24-hour grace period after hunger reaches 150. A fresh start keeps your food, tasks and records.</p><p>Every 2 hours, your points reset to zero — just like the original. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding and music screens unless AFK is on. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Your data stays on your device. No account. No ads. No network access. Uninstalling removes your saved progress.</p>`, 'about');
   }
   function drawSnake() {
     const canvas = $('#snake-board'); if (!canvas) return;
@@ -190,24 +222,6 @@
       if (Math.abs(dx) > Math.abs(dy)) snake.steer(Math.sign(dx), 0); else snake.steer(0, Math.sign(dy));
     });
   }
-  function hideMismatched() {
-    clearTimeout(memoryTimeout);
-    if (state.memory.open.length !== 2) return;
-    memoryTimeout = setTimeout(() => { state.memory.open = []; save(); if (page === 'memory') render(); }, 900);
-  }
-  function flipCard(index) {
-    const m = state.memory;
-    if (!m || m.open.length > 1 || m.matched.includes(index) || m.open.includes(index)) return;
-    m.open.push(index);
-    if (m.open.length === 2) {
-      m.moves++;
-      if (m.deck[m.open[0]] === m.deck[m.open[1]]) {
-        m.matched.push(...m.open); m.open = []; E.addPoints(state, 10); toast('A little match! +10 points');
-        if (m.matched.length === 12 && !m.rewarded) { E.addPoints(state, 40); m.rewarded = true; toast('All matched! +40 completion bonus'); }
-      }
-    }
-    render(); save();
-  }
   document.addEventListener('click', ev => {
     const el = ev.target.closest('button, a'); if (!el) return;
     advance();
@@ -222,7 +236,8 @@
       if (el.dataset.complete) { state.completed++; toast('One little win. Shadow is proud of you.'); }
       render(); save(); return;
     }
-    if (el.dataset.card !== undefined) { flipCard(+el.dataset.card); return; }
+    if (el.dataset.guess !== undefined) { const result = E.guessNumber(state, +el.dataset.guess); if (result?.reward) toast(`You found it! +${result.reward} points`); render(); save(); return; }
+    if (el.dataset.rps !== undefined) { const result = E.playRps(state, +el.dataset.rps); if (result?.reward) toast('Match won! +50 points'); render(); save(); return; }
     if (el.dataset.track !== undefined) { if (native) Android.music('select', +el.dataset.track); setTimeout(() => { refreshMusic(); render(); }, 400); return; }
     if (el.dataset.music) {
       if (!native) { toast('Music playback is available in the Android app.'); return; }
@@ -241,7 +256,8 @@
         if (snake.over) snake = new E.Snake();
         running = true; lastStep = performance.now(); $('#snake-overlay').style.display = 'none'; drawSnake(); save(); break;
       case 'snake-pause': running = false; render(); save(); break;
-      case 'memory-reset': ensureMemory(true); render(); save(); break;
+      case 'guess-reset': E.startGuess(state); render(); save(); break;
+      case 'rps-reset': E.startRps(state); render(); save(); break;
       case 'spin': {
         const bet = Number($('#bet').value), reels = Array.from({length:3}, () => Math.floor(Math.random() * 3) + 1);
         const result = E.casino(state, bet, reels);
@@ -251,6 +267,8 @@
         $('#casino-result').textContent = casinoResult; updateLabels(); save(); break;
       }
       case 'pick-music': if (native) Android.pickMusic(); else toast('Install the Android APK to add local music.'); break;
+      case 'scan-music': if (native) { Android.scanMusic(); setTimeout(() => { refreshMusic(); if (page === 'music') render(); }, 250); } else toast('Device scanning is available in the Android app.'); break;
+      case 'pick-folder': if (native) Android.pickMusicFolder(); else toast('Folder scanning is available in the Android app.'); break;
     }
   });
   document.addEventListener('submit', ev => {
@@ -263,6 +281,7 @@
   });
   document.addEventListener('input', ev => {
     if (ev.target.id === 'volume') { music.volume = +ev.target.value; $('#volume-number').textContent = `${music.volume}%`; if (native) Android.music('volume', music.volume); }
+    if (ev.target.id === 'music-search') { musicQuery = ev.target.value; musicScroll = 0; filterMusic(); $('#music-tracks').scrollTop = 0; drawTracks(); }
   });
   document.addEventListener('change', ev => {
     if (ev.target.id === 'reminders') { state.reminders = ev.target.checked; save(); if (state.reminders) { if (native) Android.requestNotifications(); else toast('Reminders are available in the Android app.'); } }
@@ -278,7 +297,7 @@
     if (!active) { advance(); visible = false; running = false; save(); }
     else { advance(false); visible = true; refreshMusic(); render(); if (modal === 'feed') feedDialog(); save(); }
   };
-  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (page !== 'pet') { go(['snake', 'memory', 'afk', 'casino'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
+  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (page !== 'pet') { go(['snake', 'guess', 'rps', 'afk', 'casino'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
   window.NativeMessage = text => { toast(text); refreshMusic(); if (page === 'music') render(); };
   document.addEventListener('visibilitychange', () => window.GameFunLifecycle(!document.hidden));
   window.addEventListener('pagehide', () => window.GameFunLifecycle(false));
@@ -292,8 +311,9 @@
   }, 500);
   setInterval(() => {
     if (!visible || page !== 'music' || !native) return;
-    const before = JSON.stringify(music); refreshMusic();
-    if (before !== JSON.stringify(music) && document.activeElement?.id !== 'volume') render();
+    const before = [music.playing, music.index, music.revision, music.scanning, music.notice, music.error].join('|'); refreshMusic();
+    if (before !== [music.playing, music.index, music.revision, music.scanning, music.notice, music.error].join('|')) musicNeedsRender = true;
+    if (musicNeedsRender && !['volume', 'music-search'].includes(document.activeElement?.id)) { render(); musicNeedsRender = false; }
   }, 1000);
   function animate(time) {
     if (visible && page === 'snake' && running && time - lastStep > Math.max(95, 210 - snake.score * 4)) {

@@ -1,32 +1,46 @@
 # GameFun · Shadow the Cat
 
-A small virtual pet, a little arcade, and a companion for your everyday tasks. Android version **1.0.0**, based on the supplied Windows console program `gamefun.cpp`.
+A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **2.0.0**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
 - Animated Shadow with hunger, feeding, sleep, and a fresh start when your pet passes away.
-- Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and food time bonuses.
-- Touch-controlled Snake, a new Memory game, offline AFK earnings, and points-only Lucky slots.
+- Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
+- Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, and points-only Lucky slots.
 - A ten-item task list with completion tracking.
-- Local music import, volume controls, track looping, background playback, and media notification controls.
-- Progress saves on the device. Hunger, cooldowns, tax, and AFK earnings catch up after the app is closed or the Android process is killed. Snake resumes paused with its board intact.
-- Optional care notifications, restored after a reboot. No account, ads, analytics, servers, or Internet permission.
+- Device MP3 scanning, recursive scans of selected folders, file imports with no 50-track cap, and search across your entire music library.
+- Volume controls, looping, background playback, and media notification controls.
+- Local progress that catches up after the app is closed or Android kills its process. Snake resumes paused; the new games retain their rounds.
+- Optional care notifications. No account, ads, analytics, servers, or Internet permission.
 
-## Install
+## Install or upgrade
 
-Use `release/GameFun-v1.0.0.apk` (the signed release APK). Android 8.0 or newer with an up-to-date Android System WebView is required. Enable installation from your browser or file manager when Android prompts you. Keep the same app signing key for all future versions so users can update without uninstalling.
+Install `release/GameFun-v2.0.0.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 2 uses the same package (`com.gamefun.shadow`) and release key as version 1: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+
+## Music discovery
+
+Use **Scan device for MP3s** to list all MP3s available in Android’s shared media library, including accessible SD-card volumes. The first scan requests audio access (`READ_MEDIA_AUDIO` on Android 13+, storage-read permission on older Android versions). There is no `IS_MUSIC` filter, so recordings and other MP3 audio are included too.
+
+For music the media index misses, use **Scan a folder** and choose its location. The app scans that folder and its subfolders and remembers the grant for future scans. **Add files** imports individual audio files. None of these paths imposes a track count limit. Repeated scans deduplicate files and update scanned entries while preserving manual imports. Search covers the full library, and the scrollable list displays any track without rendering thousands of rows at once.
+
+Android prevents access to other apps’ private files and protected system directories. Folder selection can also be restricted at storage roots and certain Android directories. Missing files can be selected individually when Android permits it. Scanning runs off the main UI thread. Playback continues with the screen off; unplugging headphones pauses it.
 
 ## Build on Windows
 
-From PowerShell in this folder:
+From PowerShell in the project folder:
 
 ```powershell
 .\scripts\bootstrap.ps1
-.\scripts\create-release-key.ps1  # once only; keep these files private
+# Only on a fresh project with no existing signing identity:
+.\scripts\create-release-key.ps1
 .\scripts\build.ps1 -Release
+.\scripts\package-source.ps1
+.\scripts\verify-release.ps1
 ```
 
-The bootstrap script downloads a local JDK 17, Gradle 8.13, and the Android SDK to the ignored `.tools/` directory, and accepts the SDK licenses for that environment. The release build runs Android lint, writes the APK and a SHA-256 checksum into `release/`, and signs using your local release key. For development: `./scripts/build.ps1`.
+**Keep using the existing key for updates.** Back up `.signing/` and `signing.properties` privately. They are ignored by Git and excluded from source archives. Never upload them.
 
-Alternatively, open this folder in Android Studio, use JDK 17, install SDK 36 and Build Tools 35.0.0, and use the Gradle wrapper. AGP is pinned to 8.13.2. A release build needs `signing.properties` or the environment variables documented in [RELEASE.md](RELEASE.md).
+Bootstrap downloads a local JDK 17, Gradle 8.13, and Android SDK to `.tools/` and accepts the SDK licenses for that environment. The release build runs Android lint and writes a signed APK plus SHA-256 checksum into `release/`. For development, use `./scripts/build.ps1`.
+
+Alternatively, open the project in Android Studio with JDK 17, SDK 36, and Build Tools 35.0.0. AGP is pinned to 8.13.2. Release signing accepts the local properties file or CI environment variables described in `RELEASE.md`.
 
 ## Preview and tests
 
@@ -34,25 +48,22 @@ Alternatively, open this folder in Android Studio, use JDK 17, install SDK 36 an
 npm ci
 npm test
 npm run check
+npm run test:native
+npx playwright install chromium
+npm run test:ui
 npm run preview
 ```
 
-Open `http://127.0.0.1:4173` for a browser preview. Music and notifications require the Android build. The app itself bundles every UI asset and works without a network connection.
+The browser preview is at `http://127.0.0.1:4173`. Native music scanning, permissions, and background audio require Android. To use an installed browser for Playwright, set `GAMEFUN_BROWSER` to its executable path. Native catalog tests need JDK 17; the test script finds the local bootstrap JDK automatically.
 
-For browser interaction tests, install Chromium once with `npx playwright install chromium`, then run `npm run test:ui`. To use an installed browser, set `GAMEFUN_BROWSER` to the browser executable path. The test suite checks task persistence, food purchases and feeding, game rewards, escaping task text, background catch-up, and small-screen layout.
+## Game rules
 
-Create a source-only archive suitable for GitHub with `./scripts/package-source.ps1`. It uses an explicit allowlist to exclude private keys and local tools.
+Hunger increases by 50 per hour, to 150. Reaching 150 while awake ends the pet’s life. Sleeping grants 24 additional hours after hunger reaches 150. A fresh start retains food, tasks, and records. Waking starts a new one-hour hunger countdown, as in the source.
 
-## Original rules and mobile behavior
+AFK pays 10 points per complete minute and retains partial minutes. Every two hours, tax clears points; pre-tax AFK earnings are discarded. Purchased food survives. Snake pays 10 points per apple. Guess the Number chooses 1–5 and awards 20/10/5 points for success on attempt 1/2/3. Rock Paper Scissors awards 50 points for winning a first-to-five match; draws do not change scores. Lucky slots doubles the entire balance for three matching numbers from 1–3, otherwise the bet is lost. No real money or redemption is involved.
 
-Hunger increases by 50 per hour, to 150. Reaching 150 while awake ends the pet’s life; sleeping grants 24 additional hours once hunger reaches 150. Resetting the pet keeps inventory, tasks, and records. Waking resets the next hunger countdown to one hour, as in the source.
+Hunger pauses in visible arcade, shop, feeding, and music screens unless AFK is enabled. Background time always counts. Premium food extends only the next hunger interval. Food cannot be wasted when Shadow is already full. Tasks remain usable during sleep.
 
-AFK mode pays 10 points per complete minute and keeps its partial minute. Every two hours, tax clears points; earnings from before the last tax are discarded. Unspent food survives. Snake pays 10 points per apple. Lucky slots uses three numbers from 1 to 3; matching all three doubles the entire point balance, otherwise the bet is lost. There is no real money or redemption.
+Android can delay care notifications. Force-stop stops reminders and playback until the app reopens; saved timestamps still recover simulation progress. Uninstalling or clearing app data removes saved progress. Pet simulation needs no continuously polling background service.
 
-As in the console menus, hunger pauses while the arcade, shop, feeding, or music screen is visible, except when AFK is on. Hunger always catches up while the app is in the background. Premium food only extends the next hunger interval. Food cannot be wasted when Shadow is already full. Tasks remain usable while Shadow sleeps.
-
-The Android version replaces the Windows console/COM APIs with an offline, bundled WebView interface and native Android lifecycle, storage, file-picker, media service, and reminder components. No Windows binaries or external website are wrapped. The original reference is preserved under `reference/`.
-
-Android may delay care notifications in battery-saving modes. Force-stop stops reminders and playback until the app is reopened; timestamp-based progress still catches up. Clearing data or uninstalling removes progress. A permanently running pet service is unnecessary: saved timestamps keep simulation consistent without a polling loop in the background.
-
-See [RELEASE.md](RELEASE.md) for GitHub release and signing instructions, and [CHANGELOG.md](CHANGELOG.md) for version 1.0.0 release notes.
+The app bundles its offline interface and uses native Android storage, lifecycle, file pickers, media service, and reminders. See [RELEASE.md](RELEASE.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), and [VALIDATION.md](VALIDATION.md) for release instructions and completed checks.

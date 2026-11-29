@@ -1,28 +1,38 @@
 name: Signed GitHub release
 on:
-  push:
-    tags: ['v1.0.0']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag (must match package.json and app/build.gradle)'
+        required: true
+        default: v2.0.0
 permissions:
   contents: read
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew && npm ci && npm test && npm run check
+      - name: Validate release version
+        run: |
+          node -e 'if (process.env.RELEASE_TAG !== "v" + require("./package.json").version) process.exit(1)'
+          echo "APK_NAME=GameFun-${RELEASE_TAG}.apk" >> "$GITHUB_ENV"
+      - name: Install required Android packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: chmod +x gradlew && npm ci && npm test && npm run check && npm run test:native
       - run: npx playwright install --with-deps chromium && npm run test:ui
       - name: Restore private signing key
         env:
@@ -39,11 +49,11 @@ jobs:
       - name: Prepare release assets
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/release/app-release.apk release/GameFun-v1.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk "release/$APK_NAME"
           cd release
-          sha256sum GameFun-v1.0.0.apk > GameFun-v1.0.0.apk.sha256
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose GameFun-v1.0.0.apk
-      - name: Publish version 1.0.0
+          sha256sum "$APK_NAME" > "$APK_NAME.sha256"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK_NAME"
+      - name: Publish versioned release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v1.0.0 release/GameFun-v1.0.0.apk release/GameFun-v1.0.0.apk.sha256 --title 'GameFun 1.0.0' --notes-file CHANGELOG.md --verify-tag
+        run: gh release create "$RELEASE_TAG" "release/$APK_NAME" "release/$APK_NAME.sha256" --target "$GITHUB_SHA" --title "GameFun ${RELEASE_TAG#v}" --notes-file RELEASE_NOTES.md

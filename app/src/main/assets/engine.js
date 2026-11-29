@@ -14,7 +14,7 @@
     return { schema: 1, points: 0, hunger: 0, stock: [2, 0, 0], ready: [0, 0, 0],
       nextHunger: now + HOUR, nextTax: now + 2 * HOUR, lastSeen: now,
       sleeping: false, deadline: 0, dead: false, afk: false, afkAt: now,
-      tasks: [], completed: 0, best: 0, snake: null, memory: null, reminders: false };
+      tasks: [], completed: 0, best: 0, snake: null, guess: null, rps: null, reminders: false };
   }
   function load(raw, now = Date.now()) {
     try {
@@ -32,8 +32,13 @@
       const cell = p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 && p.x < 16 && p.y >= 0 && p.y < 16;
       const direction = p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && Math.abs(p.x) + Math.abs(p.y) === 1;
       if (s.snake && (!Array.isArray(s.snake.body) || s.snake.body.length < 1 || s.snake.body.length > 256 || !s.snake.body.every(cell) || !direction(s.snake.dir) || (s.snake.apple !== null && !cell(s.snake.apple)))) result.snake = null;
-      const m = s.memory;
-      if (m && (!Array.isArray(m.deck) || m.deck.length !== 12 || ![0,1,2,3,4,5].every(n => m.deck.filter(v => v === n).length === 2) || !Array.isArray(m.open) || !Array.isArray(m.matched) || m.open.length > 2 || ![...m.open, ...m.matched].every(n => Number.isInteger(n) && n >= 0 && n < 12))) result.memory = null;
+      // Keep the v1 save format so installed users retain their pet and inventory.
+      delete result.memory;
+      if (result.page === 'memory') result.page = 'arcade';
+      const g = s.guess;
+      if (g && (!Number.isInteger(g.secret) || g.secret < 1 || g.secret > 5 || !Array.isArray(g.attempts) || g.attempts.length > 3 || !g.attempts.every(n => Number.isInteger(n) && n >= 1 && n <= 5))) result.guess = null;
+      const r = s.rps;
+      if (r && (!Number.isInteger(r.playerScore) || !Number.isInteger(r.shadowScore) || r.playerScore < 0 || r.playerScore > 5 || r.shadowScore < 0 || r.shadowScore > 5 || (r.last && ![r.last.player, r.last.shadow].every(n => Number.isInteger(n) && n >= 1 && n <= 3)))) result.rps = null;
       result.hunger = Math.min(150, result.hunger);
       result.points = Math.min(LIMIT, Math.floor(result.points));
       return result;
@@ -124,6 +129,35 @@
     if (win) s.points *= 2; else s.points -= bet;
     return win;
   }
+  function startGuess(s, random = Math.random) {
+    s.guess = { secret: Math.floor(random() * 5) + 1, attempts: [] };
+  }
+  function guessNumber(s, value) {
+    const g = s.guess;
+    if (!g || !Number.isInteger(value) || value < 1 || value > 5 || g.attempts.includes(g.secret) || g.attempts.length >= 3 || g.attempts.includes(value)) return null;
+    g.attempts.push(value);
+    const won = value === g.secret;
+    const reward = won ? [20, 10, 5][g.attempts.length - 1] : 0;
+    if (reward) addPoints(s, reward);
+    return { won, reward, over: won || g.attempts.length === 3, hint: value < g.secret ? 'Too low' : 'Too high' };
+  }
+  // Match the C++ controls: 1 = scissors, 2 = paper, 3 = rock.
+  function rpsResult(player, shadow) {
+    if (![player, shadow].every(n => Number.isInteger(n) && n >= 1 && n <= 3)) return null;
+    if (player === shadow) return 0;
+    return (player === 1 && shadow === 2) || (player === 2 && shadow === 3) || (player === 3 && shadow === 1) ? 1 : -1;
+  }
+  function startRps(s) { s.rps = { playerScore: 0, shadowScore: 0, last: null }; }
+  function playRps(s, player, shadow = Math.floor(Math.random() * 3) + 1) {
+    const r = s.rps, result = rpsResult(player, shadow);
+    if (!r || result === null || r.playerScore >= 5 || r.shadowScore >= 5) return null;
+    r.last = { player, shadow, result };
+    if (result === 1) r.playerScore++;
+    else if (result === -1) r.shadowScore++;
+    const reward = r.playerScore === 5 ? 50 : 0;
+    if (reward) addPoints(s, reward);
+    return { result, reward, over: r.playerScore === 5 || r.shadowScore === 5 };
+  }
   class Snake {
     constructor(saved, random = Math.random) {
       this.random = random;
@@ -154,5 +188,5 @@
     }
     save() { return { body: this.body, dir: this.dir, apple: this.apple, score: this.score, over: this.over }; }
   }
-  return { HOUR, MINUTE, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, casino, Snake };
+  return { HOUR, MINUTE, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, casino, startGuess, guessNumber, startRps, rpsResult, playRps, Snake };
 });
