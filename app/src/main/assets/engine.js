@@ -111,8 +111,10 @@
   }
   function sleep(s, now = Date.now()) {
     if (s.dead) return;
+    const wakingFromGrace = s.sleeping && s.hunger >= 150 && s.deadline > 0;
     s.sleeping = !s.sleeping; s.deadline = 0;
-    if (!s.sleeping) s.nextHunger = now + HOUR;
+    // Normal sleep/wake must preserve the running timer and premium-food bonus.
+    if (!s.sleeping) { if (wakingFromGrace) s.nextHunger = now + HOUR; }
     else if (s.hunger >= 150) s.deadline = now + 24 * HOUR;
   }
   function revive(s, now = Date.now()) {
@@ -123,10 +125,11 @@
     if (s.dead && enabled) return;
     if (s.afk !== enabled) { s.afk = enabled; s.afkAt = now; }
   }
+  function maximumCasinoBet(s) { return Math.max(0, Math.min(s.points, Math.floor((LIMIT - s.points) / 2))); }
   function casino(s, bet, reels) {
-    if (!Number.isInteger(bet) || bet < 1 || bet > s.points || s.points > Math.floor(LIMIT / 2)) return null;
+    if (!Number.isInteger(bet) || bet < 1 || bet > maximumCasinoBet(s) || !Array.isArray(reels) || reels.length !== 3 || !reels.every(n => Number.isInteger(n) && n >= 1 && n <= 3)) return null;
     const win = reels[0] === reels[1] && reels[1] === reels[2];
-    if (win) s.points *= 2; else s.points -= bet;
+    if (win) s.points += bet * 2; else s.points -= bet;
     return win;
   }
   function startGuess(s, random = Math.random) {
@@ -188,5 +191,5 @@
     }
     save() { return { body: this.body, dir: this.dir, apple: this.apple, score: this.score, over: this.over }; }
   }
-  return { HOUR, MINUTE, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, casino, startGuess, guessNumber, startRps, rpsResult, playRps, Snake };
+  return { HOUR, MINUTE, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, Snake };
 });

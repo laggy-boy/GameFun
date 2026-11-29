@@ -20,7 +20,9 @@ if ($version -ne '1.0.0' -and (Test-Path -LiteralPath $previous)) {
 }
 $badging = & (Join-Path $buildTools 'aapt.exe') dump badging $apk
 if ($LASTEXITCODE -ne 0) { throw 'Could not inspect APK manifest.' }
-if (!($badging | Select-String "name='com.gamefun.shadow' versionCode='2' versionName='$version'")) { throw 'Unexpected APK version or application ID.' }
+$androidBuild = Get-Content -LiteralPath (Join-Path $project 'app\build.gradle') -Raw
+$versionCode = [regex]::Match($androidBuild, 'versionCode\s+(\d+)').Groups[1].Value
+if (!($badging | Select-String "name='com.gamefun.shadow' versionCode='$versionCode' versionName='$version'")) { throw 'Unexpected APK version or application ID.' }
 foreach ($name in @("GameFun-v$version.apk", "GameFun-v$version-source.zip")) {
     $file = Join-Path $project "release\$name"
     $recorded = (Get-Content -LiteralPath "$file.sha256" -Raw).Split(' ')[0]

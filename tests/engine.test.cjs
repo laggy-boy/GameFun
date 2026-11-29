@@ -46,11 +46,54 @@ test('clock rollback retains remaining deadlines', () => {
   const s = E.create(start); E.advance(s, start - H);
   assert.equal(s.nextHunger - s.lastSeen, H); assert.equal(s.nextTax - s.lastSeen, 2 * H);
 });
-test('casino rejects bad bets and matches original whole-balance jackpot', () => {
+test('roulette jackpot adds twice the bet and leaves the remaining balance alone', () => {
   const s = E.create(start); s.points = 100;
   assert.equal(E.casino(s, -1, [1, 1, 1]), null);
-  assert.equal(E.casino(s, 10, [2, 2, 2]), true); assert.equal(s.points, 200);
-  assert.equal(E.casino(s, 10, [1, 2, 3]), false); assert.equal(s.points, 190);
+  assert.equal(E.casino(s, 10, [2, 2, 2]), true); assert.equal(s.points, 120);
+  assert.equal(E.casino(s, 10, [1, 2, 3]), false); assert.equal(s.points, 110);
+});
+test('repeated small roulette jackpots cannot multiply the whole point balance', () => {
+  const s = E.create(start); s.points = 1000000;
+  for (let i = 0; i < 100; i++) E.casino(s, 1, [1,1,1]);
+  assert.equal(s.points, 1000200);
+});
+test('roulette bounds bets to prevent overflow and rejects malformed inputs', () => {
+  const s = E.create(start); s.points = 2147483645;
+  assert.equal(E.maximumCasinoBet(s), 1);
+  assert.equal(E.casino(s, 2, [1,1,1]), null);
+  assert.equal(E.casino(s, 1, [1,1,1]), true); assert.equal(s.points, 2147483647);
+  assert.equal(E.maximumCasinoBet(s), 0); assert.equal(E.casino(s, 1, [1,1,1]), null);
+  s.points = 100;
+  for (const bet of [NaN,Infinity,0,-1,1.5,101]) assert.equal(E.casino(s, bet, [1,1,1]), null);
+  for (const reels of [null,[],[1],[1,1,1,1],[4,4,4],[NaN,NaN,NaN]]) assert.equal(E.casino(s, 1, reels), null);
+  assert.equal(s.points, 100);
+});
+test('roulette uses the post-tax balance instead of awarding a stale bet', () => {
+  const s = E.create(start); s.points = 500;
+  E.advance(s, start + 2*H, true);
+  assert.equal(E.casino(s, 10, [1,1,1]), null); assert.equal(s.points,0);
+});
+test('normal sleep preserves the hunger deadline, premium bonus, and tax deadline', () => {
+  const s = E.create(start); s.hunger = 50; s.stock[1] = 1;
+  E.feed(s,1,start);
+  const hungerAt = s.nextHunger, taxAt = s.nextTax;
+  E.advance(s,start + 20*M); E.sleep(s,start + 20*M);
+  E.advance(s,start + 30*M); E.sleep(s,start + 30*M);
+  assert.equal(s.nextHunger,hungerAt); assert.equal(s.nextTax,taxAt);
+  for (let i = 0; i < 20; i++) { E.sleep(s,start + 30*M); E.sleep(s,start + 30*M); }
+  assert.equal(s.nextHunger,hungerAt); assert.equal(s.nextTax,taxAt);
+});
+test('sleep does not pause hunger; only waking from active grace gives a feeding hour', () => {
+  const s = E.create(start); E.sleep(s,start);
+  E.advance(s,start+3*H); assert.equal(s.hunger,150); assert.equal(s.dead,false);
+  E.sleep(s,start+4*H);
+  assert.equal(s.nextHunger,start+5*H); assert.equal(s.deadline,0); assert.equal(s.sleeping,false);
+  E.advance(s,start+5*H); assert.equal(s.dead,true);
+});
+test('an expired sleeping grace period cannot be bypassed by waking', () => {
+  const s = E.create(start); E.sleep(s,start);
+  E.advance(s,start+27*H); E.sleep(s,start+27*H);
+  assert.equal(s.dead,true); assert.equal(s.sleeping,true);
 });
 test('snake allows departing tail and prevents rapid direction reversal', () => {
   const snake = new E.Snake({ body: [{x:1,y:1},{x:1,y:2},{x:0,y:2},{x:0,y:1}], dir:{x:0,y:-1}, apple:{x:5,y:5} });

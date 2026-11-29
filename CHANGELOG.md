@@ -1,3 +1,12 @@
+# GameFun 3.0.0
+
+- Fixed sleep/wake resetting the hunger countdown and removing food bonuses. Only waking from an active 150-hunger grace period grants a new feeding hour, matching the updated C++ rules.
+- Fixed the roulette point exploit: jackpots add twice the bet instead of doubling the whole balance. Invalid bets and unsafe payouts are rejected.
+- Rebuilt Home as a compact control panel with system time, tax countdown, hunger and next-hunger time, AFK status, tasks, food counts, and cooldowns visible together.
+- Removed the “A little play, a little progress” section and placed Feed, Sleep, Shop, Arcade, Tasks, and Music in a centered menu.
+- Reworked every screen for a minimal layout. Main controls fit on small screens; long task and music lists scroll inside their panels.
+- Added regressions for sleep/tax deadlines, repeated tiny jackpots, overflow limits, live tax updates, and layouts as small as 320×480.
+
 # GameFun 2.0.0
 
 - Removed the 50-track music limit; added device MP3 scanning, recursive folder scanning, full-library search, and browsing for large libraries.

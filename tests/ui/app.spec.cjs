@@ -20,7 +20,8 @@ test('all screens fit mobile widths and render without JavaScript errors', async
   for (const width of [320, 390, 600]) {
     await page.setViewportSize({width, height:844});
     for (const name of ['Pet', 'Arcade', 'Tasks', 'Music']) {
-      await page.locator(`.bottom-nav button[data-page="${name === 'Pet' ? 'pet' : name.toLowerCase()}"]`).click();
+      const target = name === 'Pet' ? 'pet' : name.toLowerCase();
+      if (name !== 'Pet' || await page.locator('.bottom-nav').isVisible()) await page.locator(`button[data-page="${target}"]:visible`).first().click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
   }
@@ -50,12 +51,12 @@ test('food shop deducts points, stores food, and feeding enforces cooldown', asy
   await page.getByRole('button', {name:'Back to Shadow'}).click();
   await page.getByRole('button', {name:'Feed Shadow'}).click();
   await page.locator('[data-feed="1"]').click();
-  await expect(page.locator('#hunger-number')).toHaveText('100 / 150 full');
+  await expect(page.locator('#hunger-number')).toHaveText('50 / 150');
   await page.getByRole('button', {name:'Feed Shadow'}).click();
   await expect(page.locator('[data-feed="1"]')).toBeDisabled();
   await page.getByRole('button', {name:'Close dialog'}).click();
   await page.reload();
-  await expect(page.locator('#hunger-number')).toHaveText('100 / 150 full');
+  await expect(page.locator('#hunger-number')).toHaveText('50 / 150');
 });
 test('Guess the Number restores guesses, gives hints, and rewards once', async ({ page }) => {
   await seed(page, {page:'guess', guess:{secret:5,attempts:[]}});
@@ -127,7 +128,7 @@ test('sleep, pet reset, and Android back contract preserve possessions', async (
   const now = Date.now();
   await seed(page, {points:12, stock:[5,2,1], nextHunger:now-E.HOUR*4});
   await page.getByRole('button', {name:'Give Shadow a fresh start'}).click();
-  await expect(page.locator('#hunger-number')).toHaveText('150 / 150 full');
+  await expect(page.locator('#hunger-number')).toHaveText('0 / 150');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gamefun-v1')));
   expect(saved.stock).toEqual([5,2,1]);
 });
@@ -142,7 +143,7 @@ test('capture modern mobile screens', async ({ page }) => {
   await page.locator('[data-page="rps"]').click();
   await page.screenshot({path:'.qa/screenshots/rps.png', fullPage:true});
 });
-test('slots reject invalid bets and preserve the original whole-balance jackpot', async ({ page }) => {
+test('roulette rejects invalid bets and rewards exactly twice the bet', async ({ page }) => {
   await seed(page, {points:100, page:'casino'});
   await page.locator('#bet').fill('-10');
   await page.getByRole('button', {name:'Spin'}).click();
@@ -150,8 +151,12 @@ test('slots reject invalid bets and preserve the original whole-balance jackpot'
   await page.evaluate(() => { Math.random = () => 0; });
   await page.locator('#bet').fill('10');
   await page.getByRole('button', {name:'Spin'}).click();
-  await expect(page.locator('#balance')).toHaveText('200');
-  await expect(page.locator('#casino-result')).toContainText('entire balance doubled');
+  await expect(page.locator('#balance')).toHaveText('120');
+  await expect(page.locator('#casino-result')).toContainText('+20 points');
+  await page.getByRole('button', {name:'Spin'}).click();
+  await expect(page.locator('#balance')).toHaveText('140');
+  await page.reload();
+  await expect(page.locator('#balance')).toHaveText('140');
 });
 test('music shows and selects tracks far beyond 50 with full-library search', async ({ page }) => {
   await page.addInitScript(() => {
@@ -188,4 +193,54 @@ test('new games fit the smallest mobile screen', async ({ page }) => {
     await page.locator(`[data-page="${game}"]`).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+});
+test('home status and centered menu fit on one screen at phone and landscape sizes', async ({ page }) => {
+  for (const [width,height] of [[320,480],[320,568],[360,592],[390,760],[640,360]]) {
+    await page.setViewportSize({width,height});
+    const bounds = await page.evaluate(() => {
+      const main = document.querySelector('#main'), menu = document.querySelector('.home-menu').getBoundingClientRect();
+      return {overflow:main.scrollHeight > main.clientHeight + 1, horizontal:document.documentElement.scrollWidth > innerWidth, bottom:menu.bottom, viewport:innerHeight};
+    });
+    expect(bounds.overflow, `${width}×${height} home content fits`).toBe(false);
+    expect(bounds.horizontal).toBe(false); expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport);
+    await expect(page.locator('#system-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
+    await expect(page.locator('#tax-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
+    await expect(page.locator('.home-menu button')).toHaveCount(6);
+    await expect(page.getByText('A little play, a little progress')).toHaveCount(0);
+  }
+});
+test('all app controls fit on a small screen while long lists scroll inside their panels', async ({ page }) => {
+  await page.setViewportSize({width:320,height:480});
+  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino']) {
+    await seed(page,{page:screen,points:100, tasks:Array.from({length:10},(_,i)=>({id:String(i),text:`Task ${i+1}`}))});
+    const size = await page.locator('#main').evaluate(el => ({height:el.clientHeight,content:el.scrollHeight}));
+    expect(size.content, `${screen} fits without scrolling the page`).toBeLessThanOrEqual(size.height + 1);
+    const nav = await page.locator('.bottom-nav').boundingBox();
+    for (const button of await page.locator('#main > button, #main > .form-row button, #main > .scan-actions button').all()) {
+      const rect = await button.boundingBox();
+      if (rect) expect(rect.y + rect.height, `${screen} control stays above navigation`).toBeLessThanOrEqual(nav.y + 1);
+    }
+  }
+});
+test('sleep and wake keep the existing hunger and tax deadlines visible on Home', async ({ page }) => {
+  await page.clock.install({time:new Date()});
+  const now = await page.evaluate(() => Date.now());
+  await seed(page,{hunger:50,nextHunger:now+3*E.HOUR,nextTax:now+83*E.MINUTE});
+  await page.getByRole('button',{name:'Sleep time'}).click();
+  await page.clock.fastForward(30000);
+  await page.getByRole('button',{name:'Wake up'}).click();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gamefun-v1')));
+  expect(saved.nextHunger).toBe(now+3*E.HOUR); expect(saved.nextTax).toBe(now+83*E.MINUTE);
+  await expect(page.locator('#hunger-clock')).toHaveText('02:59:30');
+  await expect(page.locator('#tax-clock')).toHaveText('01:22:30');
+});
+test('Home updates tax, balance, and system clock as the deadline passes', async ({ page }) => {
+  await page.clock.install({time:new Date()});
+  const now = await page.evaluate(() => Date.now());
+  await seed(page,{points:500,nextTax:now+5000});
+  const before = await page.locator('#system-clock').textContent();
+  await page.clock.fastForward(6000);
+  await expect(page.locator('#balance')).toHaveText('0');
+  await expect(page.locator('#tax-clock')).toHaveText('01:59:59');
+  expect(await page.locator('#system-clock').textContent()).not.toBe(before);
 });

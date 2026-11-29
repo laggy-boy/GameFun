@@ -84,11 +84,16 @@ const int SLEEP_GRACE = 24 * 60 * 60;
 
 void toggleSleep(time_t now)
 {
+    bool wakingFromGrace = sleeping && hunger >= 150 && sleepDeadline != 0;
     sleeping = !sleeping;
     sleepDeadline = 0;
     if (!sleeping) {
-        hungerInterval = HUNGER_INTERVAL;
-        lastHunger = now;
+        // Ordinary sleep keeps the countdown and any food bonus intact.
+        // Waking from the 150-hunger grace period gives one hour to feed.
+        if (wakingFromGrace) {
+            hungerInterval = HUNGER_INTERVAL;
+            lastHunger = now;
+        }
         lastQuote = now;
     }
     else if (hunger >= 150) sleepDeadline = now + SLEEP_GRACE;
@@ -578,13 +583,19 @@ void musicPlayer()
     finishPetMenu(started);
 }
 
-// Returns false for an invalid bet or a balance too large to double safely.
+int maximumCasinoBet()
+{
+    int roomForBet = (numeric_limits<int>::max() - points) / 2;
+    return points < roomForBet ? points : roomForBet;
+}
+
+// A jackpot adds twice the bet; a loss subtracts the bet.
 bool settleCasino(int bet, int first, int second, int third)
 {
     collectTax(time(0));
-    if (bet <= 0 || bet > points || points > numeric_limits<int>::max() / 2)
+    if (bet <= 0 || bet > maximumCasinoBet())
         return false;
-    if (first == second && second == third) points *= 2;
+    if (first == second && second == third) points += bet * 2;
     else points -= bet;
     return true;
 }
@@ -598,7 +609,7 @@ void casino()
         cout << "========== SHADOW'S CASINO ==========\n";
         showTaxCountdown();
         cout << "Shop points: " << points << " | Pet timer paused\n";
-        cout << "JACKPOT: Three matching numbers DOUBLE your whole point balance!\n";
+        cout << "JACKPOT: Three matching numbers add 2x your bet to your points!\n";
         cout << "Anything else: lose your bet. [B] Back\n\n";
         if (points == 0)
         {
@@ -606,14 +617,14 @@ void casino()
             petGetch();
             break;
         }
-        if (points > numeric_limits<int>::max() / 2)
+        if (maximumCasinoBet() == 0)
         {
-            cout << "Your balance is too large to double! Spend points in the shop first.\n";
+            cout << "No room for a jackpot payout! Spend points in the shop first.\n";
             cout << "Press any key to return.";
             petGetch();
             break;
         }
-        cout << "Enter your bet (1-" << points << "), or B to return: ";
+        cout << "Enter your bet (1-" << maximumCasinoBet() << "), or B to return: ";
         string entry;
         if (!getline(cin, entry)) { cin.clear(); break; }
         collectTax(time(0));
@@ -621,9 +632,9 @@ void casino()
         istringstream input(entry);
         int bet;
         char extra;
-        if (!(input >> bet) || (input >> extra) || bet <= 0 || bet > points)
+        if (!(input >> bet) || (input >> extra) || bet <= 0 || bet > maximumCasinoBet())
         {
-            cout << "Choose a whole number from 1 to " << points << ".\n";
+            cout << "Choose a whole number from 1 to " << maximumCasinoBet() << ".\n";
             petSleep(1200);
             continue;
         }
@@ -642,7 +653,7 @@ void casino()
             continue;
         }
         if (first == second && second == third)
-            cout << "JACKPOT! I CAN'T STOP WINNING! Your shop points doubled!\n";
+            cout << "JACKPOT! I CAN'T STOP WINNING! +" << bet * 2 << " shop points!\n";
         else
             cout << "Dang it! Lost " << bet << " points.\n";
         cout << "Shop points: " << points << "\n";
@@ -1394,4 +1405,3 @@ int main()
 
     return 0;
 }
-

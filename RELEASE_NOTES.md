@@ -1,19 +1,14 @@
-# GameFun 2.0.0
+# GameFun 3.0.0
 
-More music. More ways to play with Shadow.
+A compact home for Shadow, with corrected timers and roulette rewards.
 
-- **Unlimited music library:** removed the 50-track limit from file imports, scanning, browsing, and playback.
-- **Scan your device for MP3s**, including accessible shared storage and SD cards. Android will ask for audio access the first time.
-- **Scan a folder and its subfolders** for MP3s that the device media index misses. Selected folders are remembered for future scans.
-- **Search your entire collection**, with the total track count and smooth browsing for large libraries. Rescanning removes stale scanned entries and deduplicates files while preserving manually imported tracks.
-- **Guess the Number:** guess Shadow’s number from 1 to 5 in three tries, with higher/lower hints. Earn 20, 10, or 5 points on your first, second, or third guess.
-- **Rock Paper Scissors:** play Shadow in a first-to-five match. Win the match for 50 points.
-- **Removed Memory**, as requested. Snake, AFK lounge, and Lucky slots remain.
-- **Upgrade without losing progress:** existing pets, food, points, tasks, Snake progress, and music imports are kept. New games also save when you leave.
-- Updated GitHub build setup to avoid the obsolete Android SDK `tools` package.
+- **Sleep timer fixed:** ordinary sleep/wake keeps the existing hunger countdown and any food bonus. Repeated toggling cannot reset the timer. Waking from an active 150-hunger sleep grace period gives one hour to feed, matching the updated C++ code.
+- **Roulette point exploit fixed:** a jackpot adds **2× the bet**, rather than doubling the entire point balance. A one-point win adds two points. Losses subtract only the bet, and safe bet limits prevent payout overflow.
+- **All key status on Home:** system time, tax countdown, hunger, next-hunger or sleep-grace time, AFK rewards, task status, food counts, and food cooldowns.
+- **Minimal centered menu:** Feed, Sleep, Shop, Arcade, Tasks, and Music. Removed the “A little play, a little progress” section and oversized promotional cards.
+- **Compact screens:** Home and main app controls fit without page scrolling, including a 320×480 phone viewport. Long task and music collections remain browsable inside their own list panels.
+- Keeps all five minigames, unlimited music scanning and search, background progress, and existing local saves.
 
-Install `GameFun-v2.0.0.apk` over version 1.0.0 without uninstalling. Requires Android 8.0 or newer with an updated Android System WebView.
+Install **GameFun-v3.0.0.apk** over version 1.0.0 or 2.0.0 **without uninstalling** to retain progress and music imports. The app uses the same package and signing identity. Requires Android 8.0 or newer with an updated Android System WebView.
 
-Music access follows Android storage permissions. Private files inside other apps and protected system locations cannot be scanned; use **Scan a folder** or **Add files** for missing accessible music. No Internet permission, ads, or accounts are added.
-
-Verified locally with 18 game-engine tests, 13 mobile UI tests, 11 native catalog checks including 10,000 tracks, Android release lint, and APK signing verification. Physical-device music scanning, audio playback, permission prompts, and upgrade installation still need a phone check.
+Verified with 24 game-engine tests, 17 mobile UI tests, 11 native music catalog checks, Android release lint, and APK signing checks. Real-device installation, background playback, and Android permission behavior still need a phone check.
