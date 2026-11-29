@@ -32,4 +32,21 @@ public final class TrackCatalog {
         for (int i = 0; i < tracks.size(); i++) if (tracks.get(i).uri.equals(currentUri)) return i;
         return 0;
     }
+    public static int nextVisibleIndex(List<Track> tracks, int requested, int direction, Set<String> hidden) {
+        if (tracks.isEmpty()) return -1;
+        int index = Math.floorMod(requested, tracks.size());
+        int step = direction < 0 ? -1 : 1;
+        for (int checked = 0; checked < tracks.size(); checked++) {
+            if (!hidden.contains(tracks.get(index).key)) return index;
+            index = Math.floorMod(index + step, tracks.size());
+        }
+        return -1;
+    }
+    public static Set<String> remapHidden(List<Track> before, List<Track> normalized, Set<String> hidden) {
+        java.util.HashSet<String> result = new java.util.HashSet<>(hidden);
+        java.util.HashMap<String, String> oldKeys = new java.util.HashMap<>();
+        for (Track track : before) oldKeys.put(track.uri, track.key);
+        for (Track track : normalized) if (hidden.contains(oldKeys.get(track.uri))) result.add(track.key);
+        return result;
+    }
 }

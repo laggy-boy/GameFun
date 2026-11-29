@@ -223,11 +223,11 @@ test('all app controls fit on a small screen while long lists scroll inside thei
   }
 });
 test('sleep and wake keep the existing hunger and tax deadlines visible on Home', async ({ page }) => {
-  await page.clock.install({time:new Date()});
+  await page.clock.setFixedTime(new Date());
   const now = await page.evaluate(() => Date.now());
-  await seed(page,{hunger:50,nextHunger:now+3*E.HOUR,nextTax:now+83*E.MINUTE});
+  await seed(page,{...E.create(now),hunger:50,nextHunger:now+3*E.HOUR,nextTax:now+83*E.MINUTE});
   await page.getByRole('button',{name:'Sleep time'}).click();
-  await page.clock.fastForward(30000);
+  await page.clock.setFixedTime(new Date(now+30000));
   await page.getByRole('button',{name:'Wake up'}).click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gamefun-v1')));
   expect(saved.nextHunger).toBe(now+3*E.HOUR); expect(saved.nextTax).toBe(now+83*E.MINUTE);
@@ -235,12 +235,133 @@ test('sleep and wake keep the existing hunger and tax deadlines visible on Home'
   await expect(page.locator('#tax-clock')).toHaveText('01:22:30');
 });
 test('Home updates tax, balance, and system clock as the deadline passes', async ({ page }) => {
-  await page.clock.install({time:new Date()});
+  await page.clock.setFixedTime(new Date());
   const now = await page.evaluate(() => Date.now());
-  await seed(page,{points:500,nextTax:now+5000});
+  await seed(page,{...E.create(now),points:500,nextTax:now+5000});
   const before = await page.locator('#system-clock').textContent();
-  await page.clock.fastForward(6000);
+  await page.clock.setFixedTime(new Date(now+6000));
   await expect(page.locator('#balance')).toHaveText('0');
   await expect(page.locator('#tax-clock')).toHaveText('01:59:59');
   expect(await page.locator('#system-clock').textContent()).not.toBe(before);
+});
+test('original terminal Shadow animates while Home omits AFK rewards', async ({ page }) => {
+  await page.clock.setFixedTime(new Date());
+  await page.reload();
+  const now = await page.evaluate(()=>Date.now());
+  await expect(page.locator('#shadow-terminal')).toContainText('HAPPY!');
+  await expect(page.locator('.pet-portrait svg')).toHaveCount(0);
+  await expect(page.locator('#home-afk')).toHaveCount(0);
+  await expect(page.getByText('AFK rewards',{exact:true})).toHaveCount(0);
+  const before = await page.locator('#shadow-terminal').textContent();
+  expect(before.split('\n')).toHaveLength(5);
+  await page.clock.setFixedTime(new Date(now+2000));
+  await expect(page.locator('#shadow-terminal')).not.toHaveText(before);
+  await page.getByRole('button',{name:'Sleep time'}).click();
+  await expect(page.locator('#shadow-terminal')).toContainText('SLEEPING');
+  await page.getByRole('button',{name:'Wake up'}).click();
+  await expect(page.locator('#shadow-terminal')).toContainText('HAPPY!');
+});
+test('AFK stays on its dedicated screen until End session, including after reopening', async ({ page }) => {
+  await page.clock.setFixedTime(new Date());
+  const now = await page.evaluate(()=>Date.now());
+  await seed(page,E.create(now));
+  await page.getByRole('button',{name:'Arcade',exact:true}).click();
+  await page.locator('[data-page="afk"]').click();
+  await page.getByRole('button',{name:'Start AFK session'}).click();
+  for (const button of await page.locator('.bottom-nav button').all()) await expect(button).toBeDisabled();
+  expect(await page.evaluate(() => window.GameFunBack())).toBe(true);
+  await page.getByRole('link',{name:'GameFun home'}).click();
+  await expect(page.locator('.screen-afk')).toBeVisible();
+  await page.clock.setFixedTime(new Date(now+65000));
+  await expect(page.locator('#afk-points')).toHaveText('10');
+  await page.evaluate(() => { window.GameFunLifecycle(false); window.GameFunLifecycle(true); });
+  await page.reload();
+  await expect(page.getByRole('button',{name:'End AFK session'})).toBeEnabled();
+  await expect(page.locator('.screen-afk')).toBeVisible();
+  await page.getByRole('button',{name:'End AFK session'}).click();
+  await expect(page.locator('.bottom-nav button[data-page="music"]')).toBeEnabled();
+  await page.getByRole('button',{name:'Music',exact:true}).click();
+  await expect(page.locator('.screen-music')).toBeVisible();
+});
+test('restored active AFK sessions open in AFK and pet death releases the screen lock', async ({ page }) => {
+  await seed(page,{page:'music',afk:true});
+  await expect(page.locator('.screen-afk')).toBeVisible();
+  await page.getByRole('button',{name:'End AFK session'}).click();
+  await seed(page,{page:'afk',afk:true,dead:true,hunger:150});
+  await expect(page.locator('.back')).toBeEnabled();
+  await page.evaluate(() => { window.afkBackElement=document.querySelector('.back'); });
+  await page.waitForTimeout(1100);
+  expect(await page.evaluate(() => window.afkBackElement===document.querySelector('.back'))).toBe(true);
+  await page.getByRole('button',{name:'Back to arcade'}).click();
+  await expect(page.locator('.screen-arcade')).toBeVisible();
+});
+test('Home uses the device clock formatter including its 12 or 24 hour setting', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.deviceClock='09:41:25 PM';
+    window.Android={
+      loadState:()=>localStorage.getItem('gamefun-v1')||'',
+      saveState:s=>{localStorage.setItem('gamefun-v1',s);return true;},
+      musicStatus:()=>JSON.stringify({revision:0}),musicLibrary:()=> '[]',
+      clockTime:()=>window.deviceClock
+    };
+  });
+  await page.reload();
+  await expect(page.locator('#system-clock')).toHaveText('09:41:25 PM');
+  await page.evaluate(() => { window.deviceClock='21:41:26'; });
+  await expect(page.locator('#system-clock')).toHaveText('21:41:26');
+});
+async function installMusicFixture(page) {
+  await page.addInitScript(() => {
+    const tracks=[{uri:'content://one',title:'Keep.mp3'},{uri:'content://two',title:'Hide me.mp3'},{uri:'content://three',title:'Last.mp3'}];
+    const hidden=new Set(JSON.parse(localStorage.getItem('music-fixture-hidden')||'[]'));
+    window.musicFixture={tracks,hidden,index:hidden.has(tracks[1].uri)?Math.max(0,tracks.findIndex(t=>!hidden.has(t.uri))):1,playing:hidden.size===0,revision:1,scanCalls:0};
+    const f=window.musicFixture;
+    window.Android={
+      loadState:()=>localStorage.getItem('gamefun-v1')||'',
+      saveState:s=>{localStorage.setItem('gamefun-v1',s);return true;},
+      musicStatus:()=>JSON.stringify({index:f.index,playing:f.playing,revision:f.revision,volume:70}),
+      musicLibrary:()=>JSON.stringify(tracks.map(t=>({...t,hidden:hidden.has(t.uri)}))),
+      hideMusic:(uri,value)=>{
+        if(value)hidden.add(uri);else hidden.delete(uri);
+        localStorage.setItem('music-fixture-hidden',JSON.stringify([...hidden]));
+        if(value&&tracks[f.index]?.uri===uri){f.playing=false;f.index=tracks.findIndex(t=>!hidden.has(t.uri));}
+        f.revision++;return true;
+      },
+      music:(action,index)=>{if(action==='select'&&!hidden.has(tracks[index]?.uri)){f.index=index;f.playing=true;}},
+      scanMusic:()=>{f.scanCalls++;f.revision++;},pickMusic:()=>{},pickMusicFolder:()=>{}
+    };
+  });
+  await page.reload();
+  await page.getByRole('button',{name:'Music',exact:true}).click();
+}
+test('music hiding preserves files, stops a hidden playing track, survives rescan and reopening, and can be undone', async ({ page }) => {
+  await installMusicFixture(page);
+  await page.getByRole('button',{name:'Hide Hide me.mp3',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Play Hide me.mp3',exact:true})).toHaveCount(0);
+  await expect(page.locator('#track-count')).toHaveText('2 tracks · no limit');
+  expect(await page.evaluate(()=>window.musicFixture.tracks.length)).toBe(3);
+  expect(await page.evaluate(()=>window.musicFixture.playing)).toBe(false);
+  await page.getByRole('button',{name:'Scan device for MP3s'}).click();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Play Hide me.mp3',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Show hidden music files'}).click();
+  await expect(page.locator('#track-count')).toHaveText('1 hidden');
+  await page.screenshot({path:'.qa/screenshots/hidden-music.png',fullPage:true});
+  await expect(page.getByRole('button',{name:'Hidden Hide me.mp3',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Unhide Hide me.mp3',exact:true}).click();
+  await page.getByRole('button',{name:'Show visible music files'}).click();
+  await expect(page.getByRole('button',{name:'Play Hide me.mp3',exact:true})).toBeVisible();
+  await expect(page.locator('#track-count')).toHaveText('3 tracks · no limit');
+});
+test('all-hidden music library can recover a track without an invisible playback selection', async ({ page }) => {
+  await installMusicFixture(page);
+  for(const title of ['Keep.mp3','Hide me.mp3','Last.mp3'])await page.getByRole('button',{name:`Hide ${title}`,exact:true}).click();
+  await expect(page.locator('#track-count')).toHaveText('0 tracks · no limit');
+  await page.getByRole('button',{name:'Play or pause'}).click();
+  await expect(page.locator('#toast')).toContainText('Unhide a track');
+  await page.getByRole('button',{name:'Show hidden music files'}).click();
+  await page.getByRole('button',{name:'Unhide Keep.mp3',exact:true}).click();
+  await page.getByRole('button',{name:'Show visible music files'}).click();
+  await page.getByRole('button',{name:'Play Keep.mp3',exact:true}).click();
+  expect(await page.evaluate(()=>window.musicFixture.index)).toBe(0);
 });

@@ -1,14 +1,13 @@
-# GameFun 3.0.0
+# GameFun 4.0.0
 
-A compact home for Shadow, with corrected timers and roulette rewards.
+Original terminal Shadow, with the compact mobile UI kept in place.
 
-- **Sleep timer fixed:** ordinary sleep/wake keeps the existing hunger countdown and any food bonus. Repeated toggling cannot reset the timer. Waking from an active 150-hunger sleep grace period gives one hour to feed, matching the updated C++ code.
-- **Roulette point exploit fixed:** a jackpot adds **2× the bet**, rather than doubling the entire point balance. A one-point win adds two points. Losses subtract only the bet, and safe bet limits prevent payout overflow.
-- **All key status on Home:** system time, tax countdown, hunger, next-hunger or sleep-grace time, AFK rewards, task status, food counts, and food cooldowns.
-- **Minimal centered menu:** Feed, Sleep, Shop, Arcade, Tasks, and Music. Removed the “A little play, a little progress” section and oversized promotional cards.
-- **Compact screens:** Home and main app controls fit without page scrolling, including a 320×480 phone viewport. Long task and music collections remain browsable inside their own list panels.
-- Keeps all five minigames, unlimited music scanning and search, background progress, and existing local saves.
+- **Terminal-style Shadow:** restores the original five-line animated text cat, with happy, normal, hungry, sleeping, and resting poses. The existing layout and menu stay familiar.
+- **Hide music files:** use Hide beside a track to remove it from the normal music list. Open **Hidden** to unhide it. Files are not deleted or renamed. Hidden choices survive restarts and rescans, and playback skips hidden tracks, including Previous/Next notification controls.
+- **Dedicated AFK mode:** starting a session keeps you on AFK until you press **End AFK session**. Reopening an active session returns to AFK. Android Home/app switching still work, and background earnings continue. Ending AFK restores normal app navigation.
+- **Device clock time:** Home follows the phone’s local clock and its 12/24-hour setting.
+- **Cleaner Home:** removed the AFK rewards card. Tax, hunger, food, tasks, and the centered menu remain visible.
 
-Install **GameFun-v3.0.0.apk** over version 1.0.0 or 2.0.0 **without uninstalling** to retain progress and music imports. The app uses the same package and signing identity. Requires Android 8.0 or newer with an updated Android System WebView.
+Install **GameFun-v4.0.0.apk** over an earlier version **without uninstalling** to keep progress and music imports. The same Android package and signing key are used. Requires Android 8.0 or newer and an updated Android System WebView.
 
-Verified with 24 game-engine tests, 17 mobile UI tests, 11 native music catalog checks, Android release lint, and APK signing checks. Real-device installation, background playback, and Android permission behavior still need a phone check.
+Verified with 24 game-engine tests, 23 mobile UI tests, 21 native music catalog checks, Android release lint, and APK signing checks. Real-device playback, permission handling, clock-setting changes, and upgrade installation still need a phone check.

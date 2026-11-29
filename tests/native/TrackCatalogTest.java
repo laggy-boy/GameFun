@@ -27,6 +27,24 @@ public class TrackCatalogTest {
         check(TrackCatalog.isMp3("NoExtension", "audio/mpeg"), "MP3 MIME detection");
         check(!TrackCatalog.isMp3("notes.txt", "text/plain"), "Non-audio files excluded");
         check(!TrackCatalog.isMp3(null, null), "Null metadata handled");
+        List<TrackCatalog.Track> playlist = List.of(
+            new TrackCatalog.Track("a", "A", "device", "a"), new TrackCatalog.Track("b", "B", "device", "b"),
+            new TrackCatalog.Track("c", "C", "device", "c"), new TrackCatalog.Track("d", "D", "device", "d"));
+        Set<String> hidden = Set.of("b", "d");
+        check(TrackCatalog.nextVisibleIndex(playlist, 0, 1, hidden) == 0, "Visible current track remains selectable");
+        check(TrackCatalog.nextVisibleIndex(playlist, 1, 1, hidden) == 2, "Next skips hidden tracks");
+        check(TrackCatalog.nextVisibleIndex(playlist, 3, -1, hidden) == 2, "Previous skips hidden tracks");
+        check(TrackCatalog.nextVisibleIndex(playlist, -1, -1, hidden) == 2, "Previous wraps while skipping hidden tracks");
+        check(TrackCatalog.nextVisibleIndex(playlist, 4, 1, hidden) == 0, "Next wraps to the first visible track");
+        check(TrackCatalog.nextVisibleIndex(playlist, 0, 1, Set.of("a","b","c","d")) == -1, "All hidden returns no playable track without looping forever");
+        check(TrackCatalog.nextVisibleIndex(List.of(), 0, 1, Set.of()) == -1, "Empty library has no playable track");
+        List<TrackCatalog.Track> rescanned = TrackCatalog.merge(playlist, playlist, Set.of("device"));
+        check(TrackCatalog.nextVisibleIndex(rescanned, 1, 1, hidden) == 2, "Hidden choices survive rescans and sorting");
+        List<TrackCatalog.Track> legacy = List.of(new TrackCatalog.Track("uri", "Old import", "manual", "old-key"));
+        List<TrackCatalog.Track> normalized = List.of(new TrackCatalog.Track("uri", "Old import", "manual", "media:external:1"));
+        Set<String> migrated = TrackCatalog.remapHidden(legacy, normalized, Set.of("old-key"));
+        check(migrated.contains("media:external:1"), "Hidden choices survive provider key normalization");
+        check(TrackCatalog.nextVisibleIndex(normalized, 0, 1, migrated) == -1, "Normalized hidden file stays unplayable");
         System.out.println("Native music catalog: " + checks + " checks passed (10,000 tracks, deduplication, rescans, ordering, and file types).");
     }
 }

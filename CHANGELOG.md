@@ -1,3 +1,12 @@
+# GameFun 4.0.0
+
+- Restored Shadow’s original animated terminal text design within the existing compact mobile layout.
+- Added per-track Hide and Unhide controls with a Hidden view. Files remain on storage; hidden choices persist across rescans and app restarts. Playback and notification controls skip hidden tracks.
+- AFK now stays on its dedicated screen until End AFK session. Active sessions return to AFK when reopened; Android Home/app switching and background earnings continue to work.
+- The Home clock follows the device’s local clock and 12/24-hour preference.
+- Removed the AFK rewards card from Home. Timers, inventory, tasks, and the centered menu remain.
+- Added UI and native catalog regressions for terminal animation, hidden music, AFK navigation, device clock formatting, and all-hidden libraries.
+
 # GameFun 3.0.0
 
 - Fixed sleep/wake resetting the hunger countdown and removing food bonuses. Only waking from an active 150-hunger grace period grants a new feeding hour, matching the updated C++ rules.

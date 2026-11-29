@@ -34,6 +34,8 @@ final class MusicLibrary {
     private final AtomicBoolean busy = new AtomicBoolean(false);
     private volatile String notice = "";
     private List<TrackCatalog.Track> cached;
+    private String presentationJson;
+    private long presentationRevision = -1;
     private MusicLibrary(Context context) { this.context = context; prefs = context.getSharedPreferences("gamefun", Context.MODE_PRIVATE); }
 
     synchronized List<TrackCatalog.Track> tracks() {
@@ -50,8 +52,31 @@ final class MusicLibrary {
         }
         return new ArrayList<>(cached);
     }
-    synchronized String json() { tracks(); return prefs.getString("tracks", "[]"); }
-    JSONObject status() throws Exception {
+    synchronized Set<String> hiddenKeys() { return new HashSet<>(prefs.getStringSet("hiddenTracks", new HashSet<>())); }
+    synchronized boolean setHidden(String uri, boolean hidden) {
+        for (TrackCatalog.Track track : tracks()) {
+            if (!track.uri.equals(uri)) continue;
+            Set<String> keys = hiddenKeys();
+            if (hidden) keys.add(track.key);
+            else { keys.remove(track.key); keys.remove(track.uri); }
+            return prefs.edit().putStringSet("hiddenTracks", keys).putString("musicError", "").putLong("libraryRevision", prefs.getLong("libraryRevision", 0) + 1).commit();
+        }
+        return false;
+    }
+    synchronized String json() {
+        long revision = prefs.getLong("libraryRevision", 0);
+        if (presentationJson != null && presentationRevision == revision) return presentationJson;
+        try {
+            Set<String> hidden = hiddenKeys();
+            JSONArray array = new JSONArray();
+            for (TrackCatalog.Track track : tracks()) {
+                JSONObject t = new JSONObject(); t.put("uri", track.uri); t.put("title", track.title); t.put("hidden", hidden.contains(track.key)); array.put(t);
+            }
+            presentationJson = array.toString(); presentationRevision = revision;
+            return presentationJson;
+        } catch (Exception ignored) { return "[]"; }
+    }
+    synchronized JSONObject status() throws Exception {
         List<TrackCatalog.Track> all = tracks();
         int index = prefs.getInt("trackIndex", 0);
         JSONObject status = new JSONObject();
@@ -75,11 +100,14 @@ final class MusicLibrary {
         for (TrackCatalog.Track track : merged) {
             JSONObject t = new JSONObject(); t.put("uri", track.uri); t.put("title", track.title); t.put("source", track.source); t.put("key", track.key); array.put(t);
         }
-        int oldIndex = prefs.getInt("trackIndex", 0);
-        String current = oldIndex >= 0 && oldIndex < before.size() ? before.get(oldIndex).uri : "";
-        if (!prefs.edit().putString("tracks", array.toString()).putInt("trackIndex", TrackCatalog.indexOf(merged, current))
-            .putLong("libraryRevision", prefs.getLong("libraryRevision", 0) + 1).commit()) throw new IllegalStateException("Library save failed");
-        synchronized (this) { cached = merged; }
+        synchronized (this) {
+            int oldIndex = prefs.getInt("trackIndex", 0);
+            String current = oldIndex >= 0 && oldIndex < before.size() ? before.get(oldIndex).uri : "";
+            Set<String> hidden = TrackCatalog.remapHidden(before, normalized, hiddenKeys());
+            if (!prefs.edit().putString("tracks", array.toString()).putInt("trackIndex", TrackCatalog.indexOf(merged, current))
+                .putStringSet("hiddenTracks", hidden).putLong("libraryRevision", prefs.getLong("libraryRevision", 0) + 1).commit()) throw new IllegalStateException("Library save failed");
+            cached = merged;
+        }
     }
     private String key(Uri uri) {
         if (Build.VERSION.SDK_INT >= 29 && DocumentsContract.isDocumentUri(context, uri)) {

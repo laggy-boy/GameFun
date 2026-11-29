@@ -10,6 +10,7 @@
   let toastTimeout, casinoResult = '', music = { tracks: [], playing: false, index: 0, volume: 70, revision: -1 };
   let musicQuery = '', musicScroll = 0, filteredTracks = [];
   let musicNeedsRender = false;
+  let musicShowHidden = false;
   E.advance(state);
   const format = ms => {
     const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -39,6 +40,7 @@
     return result;
   }
   function go(next) {
+    if (state.afk && next !== 'afk') { toast('End AFK session before switching screens.'); return; }
     advance(); running = false; page = next;
     if (next === 'guess' && !state.guess) E.startGuess(state);
     if (next === 'rps' && !state.rps) E.startRps(state);
@@ -46,10 +48,23 @@
     render(); save(); window.scrollTo(0, 0);
   }
   function catScene() {
-    const eyes = state.sleeping || state.dead
-      ? '<path d="m31 49 12 0m23 0h12" stroke="#b9cb9c" stroke-width="3"/>'
-      : `<g class="cat-eyes"><path d="M29 49q8-10 16 0-8 10-16 0m34 0q8-10 16 0-8 10-16 0" fill="${state.hunger >= 100 ? '#efb590' : '#c6e69c'}"/><path d="M37 45v8m34-8v8" stroke="#22272a" stroke-width="3"/></g>`;
-    return `<svg class="cat-scene" viewBox="0 0 112 106" role="img" aria-label="Shadow the cat, ${escape(mood())}"><ellipse cx="57" cy="97" rx="41" ry="5" fill="#292e30"/><path class="cat-tail" d="M77 89c29 10 33-11 22-15-8-3-9 6-3 8 6 6-9 8-18 2" fill="#353d3e"/><g class="cat-body"><path d="M37 62q-13 16-11 32h56q1-22-12-32" fill="#353d3e"/><path d="m23 44-2-32q0-5 4-2l20 17q11-3 22 0L85 10q4-3 4 2l-2 33c11 35-74 35-64-1" fill="#414a4b"/><path d="m27 20 12 11-11 6m55-17L71 31l11 6" fill="#706d7c"/>${eyes}<path d="m51 61 6 0-3 4" fill="#c6b6d6"/><path d="M54 66q-4 5-8 1m8-1q4 5 8 1" stroke="#a6adb0" fill="none" stroke-width="1.3"/><path d="M39 82v12m31-12v12" stroke="#23292c" stroke-width="2"/></g>${state.sleeping ? '<text x="90" y="22" fill="#a5b3a4" font-size="13">z</text>' : ''}</svg>`;
+    return `<pre class="terminal-cat" id="shadow-terminal" role="img" aria-label="Shadow the cat, ${escape(mood())}">${escape(catFrame())}</pre>`;
+  }
+  function catFrame() {
+    const frame = Math.floor(Date.now()/1000) % 6, blink = frame === 2;
+    const ears = frame === 4 ? '       /\\_/|' : '       /\\_/\\';
+    const tail = frame < 3 ? '  ~' : ' ~ ';
+    if (state.dead) return [ears,'      ( x.x )','       > ^ <','       |___|','       RESTING'].join('\n');
+    if (state.sleeping) return [ears, (frame%2 ? '      ( -.- )  ' : '      ( u.u )  ')+['z','zz','Zzz','zz','z','...'][frame], '       > ^ <', frame%2 ? '      (_____)~' : '      (_____) ~', '       SLEEPING'].join('\n');
+    if (state.hunger <= 20) return [ears,blink ? '      ( -.- )' : frame===4 ? '      ( ^o^ )' : '      ( ^.^ )',frame===3 ? '       > w <' : '       > ^ <',(frame===4 ? '      /|   |' : '       |   |')+tail,'       HAPPY!'].join('\n');
+    if (state.hunger <= 50) return [ears,blink ? '      ( -.- )' : frame===3 ? '      ( O.o )' : '      ( o.o )','       > ^ <','       |   |'+tail,'       NORMAL'].join('\n');
+    return [ears,blink ? '      ( ;.; )' : frame===4 ? '      ( T_T )' : '      ( T.T )',frame===3 ? '       > o <' : '       > ^ <','       |___|'+tail,'       HUNGRY!'].join('\n');
+  }
+  function clockTime() {
+    if (native && typeof Android.clockTime === 'function') {
+      try { return Android.clockTime(); } catch { }
+    }
+    return new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
   }
   function mood() { return state.dead ? 'Needs a fresh start' : state.sleeping ? 'Sleeping' : state.hunger >= 100 ? 'Very hungry' : state.hunger > 20 ? 'Peckish' : 'Happy'; }
   function quote() {
@@ -62,12 +77,11 @@
     return `<section class="home-dashboard" aria-label="Shadow status and main menu">
       <section class="pet-room ${state.sleeping ? 'sleeping' : ''} ${state.dead ? 'dead' : ''}"><div class="pet-meta"><h1>Shadow <span class="small">the cat</span></h1><span id="mood" class="tag">${mood()}</span></div><div class="pet-portrait">${catScene()}</div><p id="quote" class="quote">${quote()}</p></section>
       <dl class="status-grid">
-        <div><dt>System time</dt><dd id="system-clock"></dd></div>
+        <div><dt>Clock time</dt><dd id="system-clock"></dd></div>
         <div><dt>Tax in</dt><dd id="tax-clock" class="accent"></dd></div>
         <div><dt>Hunger</dt><dd id="hunger-number">${state.hunger} / 150</dd><div class="meter" role="meter" aria-label="Hunger" aria-valuemin="0" aria-valuemax="150" aria-valuenow="${state.hunger}"><div id="hunger-meter" style="width:${state.hunger / 1.5}%"></div></div></div>
         <div><dt id="hunger-caption">${state.deadline ? 'Sleep grace left' : 'Next hunger'}</dt><dd id="hunger-clock"></dd></div>
-        <div><dt>AFK rewards</dt><dd id="home-afk">${state.afk ? 'On' : 'Off'}</dd></div>
-        <div><dt>${state.tasks.length} tasks · ${state.completed} done</dt><dd class="task-preview">${state.tasks.length ? escape(state.tasks[0].text) : 'No tasks yet'}</dd></div>
+        <div class="status-wide"><dt>${state.tasks.length} tasks · ${state.completed} done</dt><dd class="task-preview">${state.tasks.length ? escape(state.tasks[0].text) : 'No tasks yet'}</dd></div>
       </dl>
       <section class="stock-strip" aria-label="Food inventory">${E.foods.map((f,i) => `<div><span>${i === 2 ? 'Fancy feast' : f.name} <b>×${state.stock[i]}</b></span><small id="food-ready-${i}"></small></div>`).join('')}</section>
       <nav class="home-menu" aria-label="Pet actions and main menu">
@@ -127,21 +141,30 @@
       music = { ...music, ...status, tracks };
     } catch { }
   }
+  function musicLibraryControls() {
+    const hidden = music.tracks.filter(t => t.hidden).length;
+    const total = musicShowHidden ? hidden : music.tracks.length-hidden;
+    return `<span id="track-count">${count(total)} ${musicShowHidden ? 'hidden' : 'tracks · no limit'}</span><button class="hidden-toggle" data-action="toggle-hidden" aria-pressed="${musicShowHidden}" aria-label="${musicShowHidden ? 'Show visible music files' : 'Show hidden music files'}">${musicShowHidden ? 'All tracks' : `Hidden (${hidden})`}</button>`;
+  }
   function musicPage() {
-    const title = music.tracks[music.index]?.title || 'Choose your music';
-    return `${heading('Music',`<span id="track-count">${count(music.tracks.length)} tracks · no limit</span>`)}<div class="now-playing"><div class="record ${music.playing ? 'playing' : ''}">${icon('music')}</div><div class="music-title"><h2 id="music-title">${escape(title)}</h2><p id="music-sub" class="small">${music.playing ? 'Playing · current track loops' : 'Local music · background playback'}</p></div></div><div class="music-controls"><button data-music="previous" aria-label="Previous track">‹</button><button class="play" id="music-toggle" data-music="toggle" aria-label="Play or pause">${icon(music.playing ? 'pause' : 'play')}</button><button data-music="next" aria-label="Next track">›</button><button data-music="stop" aria-label="Stop playback">□</button></div><label class="volume">VOL <input id="volume" type="range" min="0" max="100" value="${music.volume}" aria-label="Music volume"><span id="volume-number">${music.volume}%</span></label><div class="scan-actions"><button class="btn compact primary" data-action="scan-music" aria-label="Scan device for MP3s" ${music.scanning ? 'disabled' : ''}>${music.scanning ? 'Scanning…' : 'Scan device'}</button><button class="btn compact" data-action="pick-folder" aria-label="Scan a folder" ${music.scanning ? 'disabled' : ''}>Folder</button><button class="btn compact" data-action="pick-music" aria-label="Add music files" ${music.scanning ? 'disabled' : ''}>＋ Files</button></div><input id="music-search" type="search" placeholder="Search every track…" value="${escape(musicQuery)}" aria-label="Search all music tracks" autocomplete="off"><p id="music-found" class="small"></p><div id="music-tracks" role="list" tabindex="0" aria-label="Music library"><div id="track-spacer"></div></div><div class="note music-note" id="music-note" role="status">${escape(music.error || music.notice || (native ? 'Device scan finds shared MP3s. Use Folder for missing files and subfolders.' : 'Music scanning and playback are available in the Android app.'))}</div>`;
+    const selected = music.tracks[music.index];
+    const title = selected && !selected.hidden ? selected.title : 'Choose your music';
+    return `${heading('Music',musicLibraryControls())}<div class="now-playing"><div class="record ${music.playing ? 'playing' : ''}">${icon('music')}</div><div class="music-title"><h2 id="music-title">${escape(title)}</h2><p id="music-sub" class="small">${music.playing ? 'Playing · current track loops' : 'Local music · background playback'}</p></div></div><div class="music-controls"><button data-music="previous" aria-label="Previous track">‹</button><button class="play" id="music-toggle" data-music="toggle" aria-label="Play or pause">${icon(music.playing ? 'pause' : 'play')}</button><button data-music="next" aria-label="Next track">›</button><button data-music="stop" aria-label="Stop playback">□</button></div><label class="volume">VOL <input id="volume" type="range" min="0" max="100" value="${music.volume}" aria-label="Music volume"><span id="volume-number">${music.volume}%</span></label><div class="scan-actions"><button class="btn compact primary" data-action="scan-music" aria-label="Scan device for MP3s" ${music.scanning ? 'disabled' : ''}>${music.scanning ? 'Scanning…' : 'Scan device'}</button><button class="btn compact" data-action="pick-folder" aria-label="Scan a folder" ${music.scanning ? 'disabled' : ''}>Folder</button><button class="btn compact" data-action="pick-music" aria-label="Add music files" ${music.scanning ? 'disabled' : ''}>＋ Files</button></div><input id="music-search" type="search" placeholder="Search every track…" value="${escape(musicQuery)}" aria-label="Search all music tracks" autocomplete="off"><p id="music-found" class="small"></p><div id="music-tracks" role="list" tabindex="0" aria-label="Music library"><div id="track-spacer"></div></div><div class="note music-note" id="music-note" role="status">${escape(music.error || music.notice || (native ? 'Device scan finds shared MP3s. Use Folder for missing files and subfolders.' : 'Music scanning and playback are available in the Android app.'))}</div>`;
   }
   function filterMusic() {
     const query = musicQuery.toLocaleLowerCase();
     filteredTracks = [];
-    music.tracks.forEach((track, index) => { if (track.title.toLocaleLowerCase().includes(query)) filteredTracks.push(index); });
-    $('#music-found').textContent = musicQuery ? `${count(filteredTracks.length)} matching ${filteredTracks.length === 1 ? 'track' : 'tracks'}` : 'All tracks · search or browse the list';
+    music.tracks.forEach((track, index) => { if (!!track.hidden === musicShowHidden && track.title.toLocaleLowerCase().includes(query)) filteredTracks.push(index); });
+    $('#music-found').textContent = musicQuery ? `${count(filteredTracks.length)} matching ${filteredTracks.length === 1 ? 'track' : 'tracks'}` : musicShowHidden ? 'Hidden files stay on your device. Unhide to play.' : 'All tracks · search or browse the list';
   }
   function drawTracks() {
     const list = $('#music-tracks'), spacer = $('#track-spacer'); if (!list || !spacer) return;
     const height = 56, start = Math.max(0, Math.floor(list.scrollTop / height) - 5), end = Math.min(filteredTracks.length, start + 24);
     spacer.style.height = `${filteredTracks.length * height}px`;
-    spacer.innerHTML = filteredTracks.slice(start, end).map((index, offset) => `<div role="listitem" aria-posinset="${start + offset + 1}" aria-setsize="${filteredTracks.length}" style="position:absolute;top:${(start + offset) * height}px;left:0;right:0;height:${height}px"><button class="track ${index === music.index ? 'selected' : ''}" data-track="${index}" aria-label="Play ${escape(music.tracks[index].title)}"><span>${index + 1}</span><b>${escape(music.tracks[index].title)}</b>${index === music.index && music.playing ? '♫' : '›'}</button></div>`).join('');
+    spacer.innerHTML = filteredTracks.slice(start, end).map((index, offset) => {
+      const track = music.tracks[index];
+      return `<div class="music-row" role="listitem" aria-posinset="${start + offset + 1}" aria-setsize="${filteredTracks.length}" style="position:absolute;top:${(start + offset) * height}px;left:0;right:0;height:${height}px"><button class="track ${index === music.index ? 'selected' : ''}" data-track="${index}" ${track.hidden ? 'disabled' : ''} aria-label="${track.hidden ? 'Hidden' : 'Play'} ${escape(track.title)}"><span>${index + 1}</span><b>${escape(track.title)}</b>${index === music.index && music.playing ? '♫' : ''}</button><button class="hide-track" data-hide-uri="${escape(track.uri)}" data-hide-value="${track.hidden ? '0' : '1'}" aria-label="${track.hidden ? 'Unhide' : 'Hide'} ${escape(track.title)}">${track.hidden ? 'Unhide' : 'Hide'}</button></div>`;
+    }).join('');
   }
   function setupMusic() {
     filterMusic();
@@ -152,12 +175,14 @@
     drawTracks();
   }
   function render() {
+    if (state.afk) page = 'afk';
     const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, tasks: tasksPage, shop: shopPage, music: musicPage };
     $('.shell').dataset.page = page;
     $('#main').className = `screen screen-${page}`;
     $('#main').innerHTML = pages[page]();
     const nav = ['snake', 'guess', 'rps', 'afk', 'casino'].includes(page) ? 'arcade' : page === 'shop' ? 'pet' : page;
-    document.querySelectorAll('.bottom-nav button').forEach(b => { b.classList.toggle('active', b.dataset.page === nav); if (b.dataset.page === nav) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    document.querySelectorAll('.bottom-nav button').forEach(b => { b.disabled = state.afk; b.classList.toggle('active', b.dataset.page === nav); if (b.dataset.page === nav) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    if (page === 'afk') { const leave = $('[data-page="arcade"].back'); if (leave) { leave.disabled = state.afk; leave.textContent = state.afk ? 'End session to return to arcade' : '← Back to arcade'; } }
     if (page === 'snake') { drawSnake(); setupSwipe(); }
     if (page === 'music') setupMusic();
     updateLabels();
@@ -175,14 +200,15 @@
     }
     if (page === 'pet') {
       $('#quote').textContent = quote(); $('#mood').textContent = mood();
-      $('#system-clock').textContent = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+      $('#system-clock').textContent = clockTime();
+      $('#shadow-terminal').textContent = catFrame();
+      $('#shadow-terminal').setAttribute('aria-label', `Shadow the cat, ${mood()}`);
       $('#hunger-number').textContent = `${state.hunger} / 150`;
       $('#hunger-meter').style.width = `${state.hunger / 1.5}%`;
       $('.meter').setAttribute('aria-valuenow', state.hunger);
       $('#hunger-meter').style.background = state.hunger >= 100 ? 'var(--orange)' : 'var(--lime)';
       $('#hunger-clock').textContent = state.dead ? '—' : format((state.deadline || state.nextHunger) - Date.now());
       $('#hunger-caption').textContent = state.deadline ? 'Sleep grace left' : 'Next hunger';
-      $('#home-afk').textContent = state.afk ? `+10 / ${format(E.MINUTE-(Date.now()-state.afkAt))}` : 'Off';
       state.ready.forEach((at,i) => { $(`#food-ready-${i}`).textContent = at > Date.now() ? format(at-Date.now()) : 'Ready'; });
     }
   }
@@ -197,7 +223,7 @@
     dialog('A little something tasty.', `<p>Hunger: ${state.hunger} / 150${state.hunger === 0 ? ' · Shadow is full right now.' : ''}</p>${foodRows()}<button class="btn full" data-action="shop-from-feed">${icon('bag')} Visit the pantry</button>`, 'feed');
   }
   function about() {
-    dialog('About GameFun', `<p>GameFun <strong class="accent">3.0.0</strong><br>Inspired by Shadow the Cat Termigotchi.</p><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><input id="reminders" type="checkbox" ${state.reminders ? 'checked' : ''}></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave.</p><p>Shadow gets 50 hungrier each hour. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>Every 2 hours, your points reset to zero — just like the original. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding and music screens unless AFK is on. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Your data stays on your device. No account. No ads. No network access. Uninstalling removes your saved progress.</p>`, 'about');
+    dialog('About GameFun', `<p>GameFun <strong class="accent">4.0.0</strong><br>Inspired by Shadow the Cat Termigotchi.</p><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><input id="reminders" type="checkbox" ${state.reminders ? 'checked' : ''}></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave.</p><p>Shadow gets 50 hungrier each hour. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>Every 2 hours, your points reset to zero — just like the original. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding and music screens unless AFK is on. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Your data stays on your device. No account. No ads. No network access. Uninstalling removes your saved progress.</p>`, 'about');
   }
   function drawSnake() {
     const canvas = $('#snake-board'); if (!canvas) return;
@@ -236,10 +262,19 @@
     }
     if (el.dataset.guess !== undefined) { const result = E.guessNumber(state, +el.dataset.guess); if (result?.reward) toast(`You found it! +${result.reward} points`); render(); save(); return; }
     if (el.dataset.rps !== undefined) { const result = E.playRps(state, +el.dataset.rps); if (result?.reward) toast('Match won! +50 points'); render(); save(); return; }
-    if (el.dataset.track !== undefined) { if (native) Android.music('select', +el.dataset.track); setTimeout(() => { refreshMusic(); render(); }, 400); return; }
+    if (el.dataset.hideUri) {
+      if (!native || typeof Android.hideMusic !== 'function') { toast('Music hiding is available in the Android app.'); return; }
+      const hidden = el.dataset.hideValue === '1';
+      try {
+        if (!Android.hideMusic(el.dataset.hideUri, hidden)) { toast('Could not save this change. Scan again and retry.'); return; }
+        refreshMusic(); render(); toast(hidden ? 'Hidden from your library. The file stays on your device.' : 'Track restored.');
+      } catch { toast('Could not update the music library.'); }
+      return;
+    }
+    if (el.dataset.track !== undefined) { if (music.tracks[+el.dataset.track]?.hidden) return; if (native) Android.music('select', +el.dataset.track); setTimeout(() => { refreshMusic(); if (page === 'music') render(); }, 400); return; }
     if (el.dataset.music) {
       if (!native) { toast('Music playback is available in the Android app.'); return; }
-      if (!music.tracks.length) { toast('Add a little music first.'); return; }
+      if (!music.tracks.some(t => !t.hidden)) { toast(music.tracks.length ? 'Unhide a track to play.' : 'Add a little music first.'); return; }
       Android.music(el.dataset.music, 0); setTimeout(() => { refreshMusic(); render(); }, 400); return;
     }
     switch (el.dataset.action) {
@@ -265,6 +300,7 @@
         $('#casino-result').textContent = casinoResult; updateLabels(); save(); break;
       }
       case 'pick-music': if (native) Android.pickMusic(); else toast('Install the Android APK to add local music.'); break;
+      case 'toggle-hidden': musicShowHidden = !musicShowHidden; musicScroll = 0; render(); break;
       case 'scan-music': if (native) { Android.scanMusic(); setTimeout(() => { refreshMusic(); if (page === 'music') render(); }, 250); } else toast('Device scanning is available in the Android app.'); break;
       case 'pick-folder': if (native) Android.pickMusicFolder(); else toast('Folder scanning is available in the Android app.'); break;
     }
@@ -295,14 +331,14 @@
     if (!active) { advance(); visible = false; running = false; save(); }
     else { advance(false); visible = true; refreshMusic(); render(); if (modal === 'feed') feedDialog(); save(); }
   };
-  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (page !== 'pet') { go(['snake', 'guess', 'rps', 'afk', 'casino'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
+  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (state.afk) { toast('End AFK session before switching screens.'); return true; } if (page !== 'pet') { go(['snake', 'guess', 'rps', 'afk', 'casino'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
   window.NativeMessage = text => { toast(text); refreshMusic(); if (page === 'music') render(); };
   document.addEventListener('visibilitychange', () => window.GameFunLifecycle(!document.hidden));
   window.addEventListener('pagehide', () => window.GameFunLifecycle(false));
   setInterval(() => {
     if (!visible) return;
-    const wasDead = state.dead, hunger = state.hunger, result = advance();
-    if (wasDead !== state.dead || hunger !== state.hunger || (page === 'afk' && state.dead)) render();
+    const wasDead = state.dead, wasAfk = state.afk, hunger = state.hunger, result = advance();
+    if (wasDead !== state.dead || wasAfk !== state.afk || hunger !== state.hunger) render();
     if (result.taxed) { toast('Tax time. Your pantry and tasks are safe.'); if (page === 'shop') render(); }
     updateLabels();
     if (Date.now() - lastSave >= 5000) save();

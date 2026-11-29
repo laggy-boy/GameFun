@@ -1,26 +1,30 @@
 # GameFun · Shadow the Cat
 
-A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **3.0.0**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.0**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
-- Animated Shadow with hunger, feeding, sleep, and a fresh start when your pet passes away.
-- A compact Home with a centered six-button menu, live system clock, tax and hunger timers, food inventory/cooldowns, AFK status, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
+- Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, within the same compact mobile layout.
+- A compact Home with a centered six-button menu, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
 - Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
 - Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, and points-only Roulette.
 - A ten-item task list with completion tracking.
 - Device MP3 scanning, recursive scans of selected folders, file imports with no 50-track cap, and search across your entire music library.
-- Volume controls, looping, background playback, and media notification controls.
+- Hide/unhide music files without changing or deleting them. Hidden choices persist across restarts and scans; playback skips hidden tracks. Volume controls, looping, background playback, and media notification controls.
 - Local progress that catches up after the app is closed or Android kills its process. Snake resumes paused; the new games retain their rounds.
 - Optional care notifications. No account, ads, analytics, servers, or Internet permission.
 
 ## Install or upgrade
 
-Install `release/GameFun-v3.0.0.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 3 uses the same package (`com.gamefun.shadow`) and release key as versions 1 and 2: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/GameFun-v4.0.0.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4 uses the same package (`com.gamefun.shadow`) and release key as versions 1, 2, and 3: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
 
 ## Music discovery
 
 Use **Scan device** to list all MP3s available in Android’s shared media library, including accessible SD-card volumes. The first scan requests audio access (`READ_MEDIA_AUDIO` on Android 13+, storage-read permission on older Android versions). There is no `IS_MUSIC` filter, so recordings and other MP3 audio are included too.
 
 For music the media index misses, use **Folder** and choose its location. The app scans that folder and its subfolders and remembers the grant for future scans. **＋ Files** imports individual audio files. None of these paths imposes a track count limit. Repeated scans deduplicate files and update scanned entries while preserving manual imports. Search covers the full library, and the scrollable list displays any track without rendering thousands of rows at once.
+
+Use **Hide** beside a track to exclude it from the visible library and playback. **Hidden** opens the hidden collection, where **Unhide** restores tracks. This changes only GameFun’s local library preferences; the source audio files are never deleted, renamed, or changed. Hiding the current track stops it and selects another visible track for future playback. If every track is hidden, unhide one to play again.
+
+Home’s clock uses Android’s current local time and 12/24-hour preference. Browser preview falls back to the browser’s locale clock format.
 
 Android prevents access to other apps’ private files and protected system directories. Folder selection can also be restricted at storage roots and certain Android directories. Missing files can be selected individually when Android permits it. Scanning runs off the main UI thread. Playback continues with the screen off; unplugging headphones pauses it.
 
@@ -61,7 +65,7 @@ The browser preview is at `http://127.0.0.1:4173`. Native music scanning, permis
 
 Hunger increases by 50 per hour, to 150. Reaching 150 while awake ends the pet’s life. Sleeping grants 24 additional hours after hunger reaches 150. A fresh start retains food, tasks, and records. Ordinary sleep/wake preserves the running hunger countdown and premium-food bonus. Only waking from an active 150-hunger sleep grace period grants a new one-hour feeding window; an expired grace period cannot be bypassed.
 
-AFK pays 10 points per complete minute and retains partial minutes. Every two hours, tax clears points; pre-tax AFK earnings are discarded. Purchased food survives. Snake pays 10 points per apple. Guess the Number chooses 1–5 and awards 20/10/5 points for success on attempt 1/2/3. Rock Paper Scissors awards 50 points for winning a first-to-five match; draws do not change scores. Roulette adds twice the bet for three matching numbers from 1–3; otherwise only the bet is lost. The maximum bet is bounded by the available balance and safe payout range, so a tiny bet cannot multiply the entire balance. No real money or redemption is involved.
+AFK pays 10 points per complete minute and retains partial minutes. Starting AFK keeps you on its dedicated screen until you choose End AFK session; the app restores that screen if a session is active when reopened. Android Home and app switching remain available, and background earnings still catch up. AFK rewards are displayed only in AFK, not on Home. Every two hours, tax clears points; pre-tax AFK earnings are discarded. Purchased food survives. Snake pays 10 points per apple. Guess the Number chooses 1–5 and awards 20/10/5 points for success on attempt 1/2/3. Rock Paper Scissors awards 50 points for winning a first-to-five match; draws do not change scores. Roulette adds twice the bet for three matching numbers from 1–3; otherwise only the bet is lost. The maximum bet is bounded by the available balance and safe payout range, so a tiny bet cannot multiply the entire balance. No real money or redemption is involved.
 
 Hunger pauses in visible arcade, shop, feeding, and music screens unless AFK is enabled. Background time always counts. Premium food extends only the next hunger interval. Food cannot be wasted when Shadow is already full. Tasks remain usable during sleep.
 

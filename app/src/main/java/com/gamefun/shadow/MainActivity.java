@@ -23,6 +23,7 @@ import android.window.OnBackInvokedDispatcher;
 import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private WebView web;
@@ -91,6 +92,10 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.NativeMessage && window.NativeMessage(" + JSONObject.quote(value) + ")", null);
     }
     public class Bridge {
+        @JavascriptInterface public String clockTime() {
+            String pattern = android.text.format.DateFormat.is24HourFormat(MainActivity.this) ? "HH:mm:ss" : "hh:mm:ss a";
+            return android.text.format.DateFormat.format(pattern, System.currentTimeMillis()).toString();
+        }
         @JavascriptInterface public String loadState() { return prefs.getString("state", ""); }
         @JavascriptInterface public boolean saveState(String state) {
             if (state == null || state.length() > 131072) return false;
@@ -128,6 +133,20 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public String musicLibrary() { return MusicLibrary.get(MainActivity.this).json(); }
+        @JavascriptInterface public boolean hideMusic(String uri, boolean hidden) {
+            MusicLibrary library = MusicLibrary.get(MainActivity.this);
+            List<TrackCatalog.Track> tracks = library.tracks();
+            int current = prefs.getInt("trackIndex", 0);
+            boolean currentTrack = current >= 0 && current < tracks.size() && tracks.get(current).uri.equals(uri);
+            if (!library.setHidden(uri, hidden)) return false;
+            if (hidden && currentTrack) {
+                MusicService.playing = false;
+                stopService(new Intent(MainActivity.this, MusicService.class));
+                int next = TrackCatalog.nextVisibleIndex(tracks, current + 1, 1, library.hiddenKeys());
+                prefs.edit().putInt("musicPosition", 0).putInt("trackIndex", Math.max(0, next)).apply();
+            }
+            return true;
+        }
         @JavascriptInterface public String musicStatus() {
             try {
                 return MusicLibrary.get(MainActivity.this).status().toString();

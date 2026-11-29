@@ -22,8 +22,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import java.util.List;
+import java.util.Set;
 
 public class MusicService extends Service {
     static volatile boolean playing = false;
@@ -47,7 +47,7 @@ public class MusicService extends Service {
             @Override public void onPause() { pauseAndStop(); }
             @Override public void onStop() { pauseAndStop(); }
             @Override public void onSkipToNext() { playIndex(prefs.getInt("trackIndex", 0) + 1, false); }
-            @Override public void onSkipToPrevious() { playIndex(prefs.getInt("trackIndex", 0) - 1, false); }
+            @Override public void onSkipToPrevious() { playIndex(prefs.getInt("trackIndex", 0) - 1, false, -1, false); }
         });
         session.setActive(true);
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -70,18 +70,25 @@ public class MusicService extends Service {
         int index = prefs.getInt("trackIndex", 0);
         if ("stop".equals(action) || ("toggle".equals(action) && playing)) pauseAndStop();
         else if ("next".equals(action)) playIndex(index + 1, false);
-        else if ("previous".equals(action)) playIndex(index - 1, false);
-        else if ("select".equals(action)) playIndex(intent.getIntExtra("index", 0), false);
+        else if ("previous".equals(action)) playIndex(index - 1, false, -1, false);
+        else if ("select".equals(action)) playIndex(intent.getIntExtra("index", 0), false, 1, true);
         else playIndex(index, true);
         return START_NOT_STICKY;
     }
     private void playIndex(int requested, boolean resume) {
+        playIndex(requested, resume, 1, false);
+    }
+    private void playIndex(int requested, boolean resume, int direction, boolean exact) {
         try {
-            JSONArray tracks = new JSONArray(prefs.getString("tracks", "[]"));
-            if (tracks.length() == 0) { error("Add an audio file first."); return; }
-            int index = Math.floorMod(requested, tracks.length());
-            JSONObject track = tracks.getJSONObject(index);
-            title = track.getString("title");
+            MusicLibrary library = MusicLibrary.get(this);
+            List<TrackCatalog.Track> tracks = library.tracks();
+            Set<String> hidden = library.hiddenKeys();
+            if (tracks.isEmpty()) { error("Add an audio file first."); return; }
+            if (exact && (requested < 0 || requested >= tracks.size() || hidden.contains(tracks.get(requested).key))) { error("This track is hidden or no longer available. Choose a visible track."); return; }
+            int index = TrackCatalog.nextVisibleIndex(tracks, requested, direction, hidden);
+            if (index < 0) { error("All tracks are hidden. Open Hidden in Music to unhide a track."); return; }
+            TrackCatalog.Track track = tracks.get(index);
+            title = track.title;
             releasePlayer();
             prefs.edit().putInt("trackIndex", index).putString("musicError", "").apply();
             session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, "GameFun · Shadow’s music").build());
@@ -89,12 +96,13 @@ public class MusicService extends Service {
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-            player.setDataSource(this, Uri.parse(track.getString("uri")));
+            player.setDataSource(this, Uri.parse(track.uri));
             player.setLooping(true);
             player.setOnPreparedListener(p -> {
+                if (library.hiddenKeys().contains(track.key)) { error("This track was hidden. Choose a visible track."); return; }
                 if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error("Another app is using audio. Try playing again."); return; }
                 prepared = true;
-                if (resume) p.seekTo(prefs.getInt("musicPosition", 0));
+                if (resume && index == requested) p.seekTo(prefs.getInt("musicPosition", 0));
                 updateVolume(); p.start(); playing = true;
                 session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, p.getCurrentPosition(), 1f)
                     .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS).build());
