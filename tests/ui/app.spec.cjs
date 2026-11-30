@@ -365,3 +365,45 @@ test('all-hidden music library can recover a track without an invisible playback
   await page.getByRole('button',{name:'Play Keep.mp3',exact:true}).click();
   expect(await page.evaluate(()=>window.musicFixture.index)).toBe(0);
 });
+test('Home shows only an active task and removes the task row when the list is empty', async ({ page }) => {
+  await seed(page,{completed:12,tasks:[]});
+  await expect(page.locator('.status-wide')).toHaveCount(0);
+  await expect(page.locator('.home-dashboard')).not.toContainText('done');
+  await expect(page.locator('.home-dashboard')).not.toContainText('No tasks yet');
+  await seed(page,{completed:12,tasks:[{id:'one',text:'Read <one> chapter'}]});
+  await expect(page.locator('.status-wide dt')).toHaveText('Task');
+  await expect(page.locator('.task-preview')).toHaveText('Read <one> chapter');
+  await expect(page.locator('.task-preview img')).toHaveCount(0);
+  await page.getByRole('button',{name:'Tasks',exact:true}).click();
+  await page.getByRole('button',{name:'Complete Read <one> chapter',exact:true}).click();
+  await page.getByRole('button',{name:'My pet',exact:true}).click();
+  await expect(page.locator('.status-wide')).toHaveCount(0);
+});
+test('Snake arrows match the reference layout with square buttons', async ({ page }) => {
+  await seed(page,{page:'snake'});
+  for(const [width,height]of [[320,480],[390,844]]) {
+    await page.setViewportSize({width,height});
+    const positions={};
+    for(const name of ['Up','Left','Down','Right'])positions[name]=await page.getByRole('button',{name,exact:true}).boundingBox();
+    const center=rect=>rect.x+rect.width/2;
+    expect(Math.abs(center(positions.Up)-center(positions.Down))).toBeLessThan(1);
+    expect(positions.Up.y+positions.Up.height).toBeLessThan(positions.Down.y);
+    expect(positions.Left.y).toBe(positions.Down.y);expect(positions.Right.y).toBe(positions.Down.y);
+    expect(positions.Left.x).toBeLessThan(positions.Down.x);expect(positions.Down.x).toBeLessThan(positions.Right.x);
+    for(const rect of Object.values(positions))expect(Math.abs(rect.width-rect.height)).toBeLessThan(1);
+  }
+  await page.screenshot({path:'.qa/screenshots/snake-controls.png',fullPage:true});
+});
+test('tapping every Snake arrow moves the head in its displayed direction', async ({ page }) => {
+  const game=new E.Snake();game.apple={x:0,y:0};
+  await seed(page,{page:'snake',snake:game.save()});
+  for(const [name,x,y]of [['Up',0,-1],['Left',-1,0],['Down',0,1],['Right',1,0]]) {
+    await page.getByRole('button',{name,exact:true}).tap();
+    await page.getByRole('button',{name:'Let’s play',exact:true}).click();
+    await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')).snake.dir)).toEqual({x,y});
+    await page.getByRole('button',{name:'Pause',exact:true}).click();
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')).snake);
+    expect(saved.over).toBe(false);
+    expect({x:saved.body[0].x-saved.body[1].x,y:saved.body[0].y-saved.body[1].y}).toEqual({x,y});
+  }
+});

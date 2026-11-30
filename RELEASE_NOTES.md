@@ -1,13 +1,9 @@
-# GameFun 4.0.0
+# GameFun 4.0.1
 
-Original terminal Shadow, with the compact mobile UI kept in place.
+- **Cleaner Home task display:** shows task text only while a task exists. Removed the completed-task count and the empty task placeholder from Home.
+- **Fixed Snake controls:** Up is centered above the bottom row of Left, Down, Right, matching the supplied reference. The buttons are square, and each arrow steers in its displayed direction.
+- Keeps the terminal Shadow, device clock, hidden music library, dedicated AFK mode, and all existing saves.
 
-- **Terminal-style Shadow:** restores the original five-line animated text cat, with happy, normal, hungry, sleeping, and resting poses. The existing layout and menu stay familiar.
-- **Hide music files:** use Hide beside a track to remove it from the normal music list. Open **Hidden** to unhide it. Files are not deleted or renamed. Hidden choices survive restarts and rescans, and playback skips hidden tracks, including Previous/Next notification controls.
-- **Dedicated AFK mode:** starting a session keeps you on AFK until you press **End AFK session**. Reopening an active session returns to AFK. Android Home/app switching still work, and background earnings continue. Ending AFK restores normal app navigation.
-- **Device clock time:** Home follows the phone’s local clock and its 12/24-hour setting.
-- **Cleaner Home:** removed the AFK rewards card. Tax, hunger, food, tasks, and the centered menu remain visible.
+Install **GameFun-v4.0.1.apk** over your current version **without uninstalling** to retain progress and music imports. The Android package and signing key are unchanged.
 
-Install **GameFun-v4.0.0.apk** over an earlier version **without uninstalling** to keep progress and music imports. The same Android package and signing key are used. Requires Android 8.0 or newer and an updated Android System WebView.
-
-Verified with 24 game-engine tests, 23 mobile UI tests, 21 native music catalog checks, Android release lint, and APK signing checks. Real-device playback, permission handling, clock-setting changes, and upgrade installation still need a phone check.
+Verified with 24 game-engine tests, 26 mobile UI tests, 21 native music catalog checks, Android release lint, and APK signing verification. Physical-device installation and touch behavior still need a phone check.

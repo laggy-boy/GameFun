@@ -1,12 +1,13 @@
 # GameFun · Shadow the Cat
 
-A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.0**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.1**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
 - Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, within the same compact mobile layout.
 - A compact Home with a centered six-button menu, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
 - Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
 - Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, and points-only Roulette.
 - A ten-item task list with completion tracking.
+- Home displays the next task only while one exists, with no completed count or empty placeholder. Snake uses Up above Left/Down/Right; every arrow maps to its displayed direction.
 - Device MP3 scanning, recursive scans of selected folders, file imports with no 50-track cap, and search across your entire music library.
 - Hide/unhide music files without changing or deleting them. Hidden choices persist across restarts and scans; playback skips hidden tracks. Volume controls, looping, background playback, and media notification controls.
 - Local progress that catches up after the app is closed or Android kills its process. Snake resumes paused; the new games retain their rounds.
@@ -14,7 +15,7 @@ A virtual pet, a little arcade, and a companion for your everyday tasks. Android
 
 ## Install or upgrade
 
-Install `release/GameFun-v4.0.0.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4 uses the same package (`com.gamefun.shadow`) and release key as versions 1, 2, and 3: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/GameFun-v4.0.1.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.1 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
 
 ## Music discovery
 

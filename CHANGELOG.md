@@ -1,3 +1,9 @@
+# GameFun 4.0.1
+
+- Home shows task text only when a pending task exists. Removed its completed-task count and empty task placeholder.
+- Fixed Snake’s controls to match the reference: Up above Left, Down, Right, with square buttons and correct direction mapping.
+- Added regressions for task-row visibility, arrow layout at small and normal phone sizes, and movement from all four touch controls.
+
 # GameFun 4.0.0
 
 - Restored Shadow’s original animated terminal text design within the existing compact mobile layout.
