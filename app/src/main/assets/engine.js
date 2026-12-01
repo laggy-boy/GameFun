@@ -14,7 +14,8 @@
     return { schema: 1, points: 0, hunger: 0, stock: [2, 0, 0], ready: [0, 0, 0],
       nextHunger: now + HOUR, nextTax: now + 2 * HOUR, lastSeen: now,
       sleeping: false, deadline: 0, dead: false, afk: false, afkAt: now,
-      tasks: [], completed: 0, best: 0, snake: null, guess: null, rps: null, reminders: false };
+      tasks: [], completed: 0, best: 0, snake: null, guess: null, rps: null, reminders: false,
+      tutorialDone: false, quickDrawBest: 0 };
   }
   function load(raw, now = Date.now()) {
     try {
@@ -29,6 +30,8 @@
       result.tasks = Array.isArray(s.tasks) ? s.tasks.filter(t => typeof t.id === 'string' && typeof t.text === 'string').slice(0, 10) : [];
       result.completed = Number.isInteger(s.completed) && s.completed >= 0 ? s.completed : 0;
       result.best = Number.isInteger(s.best) && s.best >= 0 ? s.best : 0;
+      result.tutorialDone = s.tutorialDone === true;
+      result.quickDrawBest = Number.isInteger(s.quickDrawBest) && s.quickDrawBest >= 0 ? s.quickDrawBest : 0;
       const cell = p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 && p.x < 16 && p.y >= 0 && p.y < 16;
       const direction = p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && Math.abs(p.x) + Math.abs(p.y) === 1;
       if (s.snake && (!Array.isArray(s.snake.body) || s.snake.body.length < 1 || s.snake.body.length > 256 || !s.snake.body.every(cell) || !direction(s.snake.dir) || (s.snake.apple !== null && !cell(s.snake.apple)))) result.snake = null;
@@ -161,6 +164,44 @@
     if (reward) addPoints(s, reward);
     return { result, reward, over: r.playerScore === 5 || r.shadowScore === 5 };
   }
+  function quickDrawReward(ms) { return ms <= 1000 ? 100 : ms <= 1500 ? 50 : ms <= 2000 ? 25 : 10; }
+  class QuickDraw {
+    constructor() { this.phase = 'ready'; this.result = null; }
+    start(now, random = Math.random) {
+      if (this.phase === 'waiting' || this.phase === 'fire') return false;
+      this.limit = 350 + Math.floor(random() * 54) * 50;
+      this.waitUntil = now + 2000 + Math.floor(random() * 3001);
+      this.phase = 'waiting'; this.result = null;
+      return true;
+    }
+    tick(now) {
+      if (this.phase === 'waiting' && now >= this.waitUntil) {
+        // Start the reaction window when the UI can display the cue, not while hidden.
+        this.phase = 'fire'; this.fireAt = now;
+      } else if (this.phase === 'fire' && now - this.fireAt >= this.limit) {
+        this.phase = 'over'; this.result = { kind: 'slow', reward: 0 };
+      }
+    }
+    shoot(state, now) {
+      if (this.phase !== 'waiting' && this.phase !== 'fire') return null;
+      const elapsed = this.phase === 'fire' ? Math.max(0, now - this.fireAt) : null;
+      const won = elapsed !== null && elapsed < this.limit;
+      const ms = elapsed === null ? null : Math.floor(elapsed);
+      const reward = won ? quickDrawReward(ms) : 0;
+      this.result = { kind: elapsed === null ? 'early' : won ? 'win' : 'slow', ms, reward };
+      this.phase = 'over';
+      if (won) {
+        addPoints(state, reward);
+        // Zero is the unset sentinel; retain at least 1 ms for very fast input.
+        state.quickDrawBest = state.quickDrawBest ? Math.min(state.quickDrawBest, Math.max(1, ms)) : Math.max(1, ms);
+      }
+      return this.result;
+    }
+    cancel() {
+      if (this.phase !== 'waiting' && this.phase !== 'fire') return;
+      this.phase = 'over'; this.result = { kind: 'cancelled', reward: 0 };
+    }
+  }
   class Snake {
     constructor(saved, random = Math.random) {
       this.random = random;
@@ -191,5 +232,5 @@
     }
     save() { return { body: this.body, dir: this.dir, apple: this.apple, score: this.score, over: this.over }; }
   }
-  return { HOUR, MINUTE, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, Snake };
+  return { HOUR, MINUTE, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, quickDrawReward, QuickDraw, Snake };
 });

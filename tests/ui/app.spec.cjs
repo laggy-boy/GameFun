@@ -4,9 +4,10 @@ const fs = require('node:fs');
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.pet-room')).toBeVisible();
+  await page.getByRole('button', {name:'Skip tutorial', exact:true}).click();
 });
-async function seed(page, patch) {
-  const state = { ...E.create(), ...patch };
+async function seed(page, patch, tutorialDone = true) {
+  const state = { ...E.create(), ...patch, tutorialDone };
   // Seed at document creation, after the previous page's lifecycle save has run.
   await page.evaluate(s => sessionStorage.setItem('gamefun-qa-seed', JSON.stringify(s)), state);
   await page.addInitScript(() => {
@@ -211,7 +212,7 @@ test('home status and centered menu fit on one screen at phone and landscape siz
 });
 test('all app controls fit on a small screen while long lists scroll inside their panels', async ({ page }) => {
   await page.setViewportSize({width:320,height:480});
-  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino']) {
+  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw']) {
     await seed(page,{page:screen,points:100, tasks:Array.from({length:10},(_,i)=>({id:String(i),text:`Task ${i+1}`}))});
     const size = await page.locator('#main').evaluate(el => ({height:el.clientHeight,content:el.scrollHeight}));
     expect(size.content, `${screen} fits without scrolling the page`).toBeLessThanOrEqual(size.height + 1);
@@ -270,7 +271,7 @@ test('AFK stays on its dedicated screen until End session, including after reope
   await page.getByRole('button',{name:'Start AFK session'}).click();
   for (const button of await page.locator('.bottom-nav button').all()) await expect(button).toBeDisabled();
   expect(await page.evaluate(() => window.GameFunBack())).toBe(true);
-  await page.getByRole('link',{name:'GameFun home'}).click();
+  await page.getByRole('link',{name:'Shadow the Cat home'}).click();
   await expect(page.locator('.screen-afk')).toBeVisible();
   await page.clock.setFixedTime(new Date(now+65000));
   await expect(page.locator('#afk-points')).toHaveText('10');
@@ -406,4 +407,97 @@ test('tapping every Snake arrow moves the head in its displayed direction', asyn
     expect(saved.over).toBe(false);
     expect({x:saved.body[0].x-saved.body[1].x,y:saved.body[0].y-saved.body[1].y}).toEqual({x,y});
   }
+});
+
+test('first-run tutorial completes once, replays, and preserves existing progress', async ({ page }) => {
+  await seed(page, {points:77,stock:[4,2,1],tasks:[{id:'keep',text:'Keep this task'}]}, false);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Meet Shadow',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Care and the clock',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Meet Shadow',exact:true})).toBeVisible();
+  for(let i=0;i<3;i++) await page.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Make yourself at home',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Meet Shadow',exact:true}).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page.reload(); await expect(page.getByRole('dialog')).not.toBeVisible();
+  await expect(page.locator('#balance')).toHaveText('77');
+  await expect(page.locator('.task-preview')).toHaveText('Keep this task');
+  await page.getByRole('button',{name:'App info and settings'}).click();
+  await page.getByRole('button',{name:'Replay tutorial'}).click();
+  await expect(page.getByRole('heading',{name:'Meet Shadow',exact:true})).toBeVisible();
+  expect(await page.evaluate(() => window.GameFunBack())).toBe(true);
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));
+  expect(saved.tutorialDone).toBe(true); expect(saved.stock).toEqual([4,2,1]);
+});
+
+test('tutorial and reminder arrow fit a small screen and reminders retain their setting', async ({ page }) => {
+  await page.setViewportSize({width:320,height:480});
+  await seed(page,{},false);
+  for(let i=0;i<4;i++) {
+    const next=page.getByRole('button',{name:i===3?'Meet Shadow':'Next',exact:true});
+    await expect(next).toBeInViewport();
+    await expect(page.getByRole('button',{name:'Skip tutorial'})).toBeInViewport();
+    if(i===0) await page.screenshot({path:'.qa/screenshots/tutorial.png'});
+    await next.click();
+  }
+  await page.getByRole('button',{name:'App info and settings'}).click();
+  await expect(page.locator('.reminder-arrow')).toHaveText('→');
+  const arrow=await page.locator('.reminder-arrow').boundingBox(), toggle=await page.getByRole('checkbox',{name:'Care reminders',exact:true}).boundingBox();
+  expect(arrow.x+arrow.width).toBeLessThan(toggle.x);
+  await page.getByRole('checkbox',{name:'Care reminders',exact:true}).check();
+  await page.getByRole('button',{name:'Close dialog'}).click(); await page.reload();
+  await page.getByRole('button',{name:'App info and settings'}).click();
+  await expect(page.getByRole('checkbox',{name:'Care reminders',exact:true})).toBeChecked();
+  await page.getByRole('checkbox',{name:'Care reminders',exact:true}).uncheck();
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1'))); expect(saved.reminders).toBe(false);
+});
+
+test('Quick Draw touch fires early on press even when the finger is held past the cue', async ({ page }) => {
+  await seed(page,{page:'quickdraw'}); await page.clock.install();
+  await page.evaluate(()=>{Math.random=()=>0;});
+  await page.getByRole('button',{name:'Start duel',exact:true}).click();
+  await expect(page.locator('#quick-signal')).toHaveText('WAIT…');
+  await page.getByRole('button',{name:'Draw',exact:true}).dispatchEvent('pointerdown',{button:0,isPrimary:true,pointerType:'touch'});
+  await expect(page.locator('#quick-signal')).toHaveText('TOO EARLY');
+  await page.clock.runFor(2500);
+  await page.getByRole('button',{name:'Draw',exact:true}).dispatchEvent('pointerup',{button:0,isPrimary:true,pointerType:'touch'});
+  await expect(page.locator('#balance')).toHaveText('0');
+});
+
+test('Quick Draw wins once by touch, saves its best, times out, and cancels in background', async ({ page }) => {
+  await seed(page,{page:'quickdraw'}); await page.clock.install();
+  await page.evaluate(()=>{Math.random=()=>0;});
+  await page.getByRole('button',{name:'Start duel',exact:true}).click();
+  await page.clock.runFor(2050); await expect(page.locator('#quick-signal')).toHaveText('FIRE!');
+  await page.getByRole('button',{name:'Draw',exact:true}).tap();
+  await expect(page.locator('.game-message')).toContainText('You beat Shadow! +100 points.');
+  await expect(page.locator('#balance')).toHaveText('100');
+  await page.reload();
+  await expect(page.locator('#balance')).toHaveText('100');
+  await expect(page.locator('.quick-stats')).toContainText(/BEST\s*\d+ ms/);
+  await expect(page.locator('#quick-signal')).toHaveText('READY?');
+  await page.evaluate(()=>{Math.random=()=>0;});
+  await page.getByRole('button',{name:'Start duel',exact:true}).click();
+  await page.clock.runFor(2450); await expect(page.locator('#quick-signal')).toHaveText('TOO SLOW');
+  await page.getByRole('button',{name:'Try another duel',exact:true}).click();
+  await page.evaluate(()=>window.GameFunLifecycle(false));
+  await page.clock.runFor(5000); await page.evaluate(()=>window.GameFunLifecycle(true));
+  await expect(page.locator('.game-message')).toContainText('Round cancelled');
+  await expect(page.locator('#balance')).toHaveText('100');
+  expect(await page.evaluate(()=>window.GameFunBack())).toBe(true);
+  await expect(page.locator('.screen-arcade')).toBeVisible();
+});
+
+test('Shadow the Cat branding and Quick Draw controls fit small phones with large balances', async ({ page }) => {
+  await page.setViewportSize({width:320,height:480});
+  await seed(page,{page:'quickdraw',points:2147483647});
+  await expect(page).toHaveTitle('Shadow the Cat');
+  await expect(page.getByRole('link',{name:'Shadow the Cat home',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Start duel',exact:true})).toBeInViewport();
+  const overflow=await page.evaluate(()=>({horizontal:document.documentElement.scrollWidth>innerWidth,vertical:document.querySelector('#main').scrollHeight>document.querySelector('#main').clientHeight+1}));
+  expect(overflow).toEqual({horizontal:false,vertical:false});
+  await page.screenshot({path:'.qa/screenshots/quickdraw.png'});
 });

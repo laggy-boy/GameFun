@@ -4,7 +4,7 @@ $version = (Get-Content -LiteralPath (Join-Path $project 'package.json') -Raw | 
 $env:JAVA_HOME = (Get-ChildItem -LiteralPath (Join-Path $project '.tools\jdk') -Directory | Select-Object -First 1).FullName
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 $buildTools = Join-Path $project '.tools\android-sdk\build-tools\35.0.0'
-$apk = Join-Path $project "release\GameFun-v$version.apk"
+$apk = Join-Path $project "release\Shadow-the-Cat-v$version.apk"
 $signer = Join-Path $buildTools 'apksigner.bat'
 $signature = & $signer verify --verbose --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
@@ -23,13 +23,14 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not inspect APK manifest.' }
 $androidBuild = Get-Content -LiteralPath (Join-Path $project 'app\build.gradle') -Raw
 $versionCode = [regex]::Match($androidBuild, 'versionCode\s+(\d+)').Groups[1].Value
 if (!($badging | Select-String "name='com.gamefun.shadow' versionCode='$versionCode' versionName='$version'")) { throw 'Unexpected APK version or application ID.' }
-foreach ($name in @("GameFun-v$version.apk", "GameFun-v$version-source.zip")) {
+if (!($badging | Select-String "^application-label:'Shadow the Cat'")) { throw 'Unexpected Android app display name.' }
+foreach ($name in @("Shadow-the-Cat-v$version.apk", "Shadow-the-Cat-v$version-source.zip")) {
     $file = Join-Path $project "release\$name"
     $recorded = (Get-Content -LiteralPath "$file.sha256" -Raw).Split(' ')[0]
     if ($recorded -ne (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()) { throw "Checksum mismatch: $name" }
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $project "release\GameFun-v$version-source.zip"))
+$zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $project "release\Shadow-the-Cat-v$version-source.zip"))
 try {
     $entries = $zip.Entries.FullName
     $forbidden = $entries | Where-Object { $_ -match '(^|/)(\.signing|\.tools|node_modules|\.gradle|build)(/|$)|signing\.properties|\.jks$|local\.properties' }

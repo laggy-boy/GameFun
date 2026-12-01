@@ -1,11 +1,13 @@
-# GameFun 4.0.1 validation
+# Shadow the Cat 4.0.2 validation
 
 ## Completed locally
 
-- **24 game-engine tests:** original pet/AFK/tax/food/Snake rules, v1 save migration, Guess the Number rewards/hints/input handling, all RPS combinations, drawn/lost matches, and prevention of duplicate rewards after restoring completed games.
-- **26 Playwright UI tests:** navigation at widths 320/390/600, tasks and escaped text, purchases/feeding, new-game persistence and rewards, Memory removal with retained possessions, Snake/background recovery, AFK catch-up, sleep/reset/back behavior, slots, and both new games at 320 pixels wide.
+- **29 game-engine tests:** original pet/AFK/tax/food/Snake rules, v1 save migration, Guess the Number rewards/hints/input handling, all RPS combinations, drawn/lost matches, and prevention of duplicate rewards after restoring completed games.
+- **31 Playwright UI tests:** navigation at widths 320/390/600, tasks and escaped text, purchases/feeding, new-game persistence and rewards, Memory removal with retained possessions, Snake/background recovery, AFK catch-up, sleep/reset/back behavior, slots, and both new games at 320 pixels wide.
 - **Large-library UI:** a mocked native bridge supplies 6,000 tracks. The test scrolls to, searches for, and plays track 6,000, checks its actual playback index, and exercises the Scan device action.
 - **21 native Java catalog checks:** 10,000 tracks retained, selecting beyond track 50, duplicate scans, equivalent-file keys, uncapped imports, selection after sorting, stale scanned-entry replacement, manual-import preservation, and MP3 detection, hidden-track skipping in both directions, wraparound, all-hidden handling, and preservation of hidden identity after rescans/provider normalization.
+- Version 4.0.2 engine checks cover every Quick Draw reward tier, random limits and waiting delays, strict tie/loss boundaries, input before a rendered cue, repeated shots, cancellation, score overflow protection, and saved best/tutorial migration.
+- Version 4.0.2 UI checks cover tutorial forward/back/completion/skip/replay and Android Back, preserved upgrade possessions, four tutorial steps at 320×480, the reminder arrow and saved switch, early held touches, a real touch win, timeout, background cancellation, best-reaction persistence, renamed branding, and Quick Draw layout at maximum balance.
 - JavaScript syntax checks passed.
 - Patch regressions verify that Home hides its task row when empty and removes completion counts, Snake’s square arrows occupy the reference positions at 320×480 and 390×844, and tapping each arrow actually moves the head in that direction.
 - New UI checks cover original terminal-frame animation, removal of AFK rewards from Home, the device clock bridge in 12- and 24-hour formats, AFK navigation staying locked until End, restored AFK sessions, automatic unlock after pet death, hide/unhide with rescan/reopen, and recovery from an all-hidden library.
@@ -13,13 +15,13 @@
 - Layout tests verify Home at 320×480, 320×568, 360×592, 390×760, and 640×360, plus every app screen at 320×480. Task/music panels retain internal scrolling without moving the page controls. Fake-clock tests verify the live main-screen clock and tax rollover.
 - Signed Android release build and release lint passed with zero errors. Informational warnings remain for the pinned build toolchain and the deliberately enabled, restricted local WebView.
 - Android APK signature verified, and the signing certificate compared with the version 1.0.0 APK to ensure upgrade identity is unchanged.
-- APK manifest checked for package `com.gamefun.shadow`, version name `4.0.1`, version code `5`, minimum SDK 26, and target SDK 36.
+- APK manifest checked for package `com.gamefun.shadow`, display name `Shadow the Cat`, version name `4.0.2`, version code `6`, minimum SDK 26, and target SDK 36.
 - APK/source archive SHA-256 checksums generated and verified. Public source archive checked for required source files and exclusion of signing files, private keys, caches, and build outputs.
-- Browser screenshots of Home, Arcade, Guess the Number, RPS, and Music rendered for visual inspection.
+- Browser screenshots of Home, Arcade, Guess the Number, RPS, Music, Tutorial, and Quick Draw rendered for visual inspection.
 
 ## Physical-device checks still required
 
-No Android device or emulator is attached. The MediaStore query, recursive DocumentsProvider traversal, Android audio/storage permission prompts, persisted grants after reboot, real screen-off playback, notification delivery, and actual installation over version 1.0.0, 2.0.0, 3.0.0, or 4.0.0 have **not** been exercised on Android here. The native catalog tests verify playlist logic; the browser tests use a mocked bridge and cannot prove Android provider or process-manager behavior. Follow the device checklist in `RELEASE.md` before relying on those OS integrations.
+No Android device or emulator is attached. The MediaStore query, recursive DocumentsProvider traversal, Android audio/storage permission prompts, persisted grants after reboot, real screen-off playback, notification delivery, and actual installation over version 1.0.0, 2.0.0, 3.0.0, 4.0.0, or 4.0.1 have **not** been exercised on Android here. The native catalog tests verify playlist logic; the browser tests use a mocked bridge and cannot prove Android provider or process-manager behavior. Follow the device checklist in `RELEASE.md` before relying on those OS integrations.
 
 The Android clock preference formatter, persisted hidden-track preferences, and service stopping/skipping behavior also need a physical-device check. Their Java code compiles and passes lint; UI tests use a simulated native bridge.
 

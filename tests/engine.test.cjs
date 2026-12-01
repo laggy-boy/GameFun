@@ -157,3 +157,44 @@ test('RPS draws do not advance scores and losing a match awards nothing', () => 
   for (let i = 0; i < 5; i++) E.playRps(s, 1, 3);
   assert.equal(s.rps.shadowScore, 5); assert.equal(s.points, 0); assert.equal(E.playRps(s, 3, 1), null);
 });
+
+test('Quick Draw follows the reference reward tiers and random window bounds', () => {
+  for (const [ms, expected] of [[0,100],[1000,100],[1001,50],[1500,50],[1501,25],[2000,25],[2001,10]]) assert.equal(E.quickDrawReward(ms), expected);
+  const q = new E.QuickDraw();
+  q.start(100, () => 0); assert.equal(q.limit, 350); assert.equal(q.waitUntil, 2100);
+  assert.equal(q.start(200, () => .999999), false);
+  q.cancel(); q.start(100, () => .999999); assert.equal(q.limit, 3000); assert.equal(q.waitUntil, 5100);
+});
+test('Quick Draw early inputs lose even if the cue has not yet rendered after a delay', () => {
+  const s = E.create(start), q = new E.QuickDraw(); q.start(0, () => 0);
+  assert.equal(q.shoot(s, 2500).kind, 'early'); assert.equal(s.points, 0);
+  assert.equal(q.shoot(s, 2501), null); q.tick(2600); assert.equal(q.phase, 'over');
+});
+test('Quick Draw starts its window at the visible cue and rewards a winning shot once', () => {
+  for (const [elapsed,reward] of [[200,100],[1000,100],[1250,50],[1500,50],[1750,25],[2000,25],[2500,10]]) {
+    const s = E.create(start), q = new E.QuickDraw(); q.start(0, () => .999999);
+    q.tick(8000); assert.equal(q.fireAt, 8000);
+    assert.equal(q.shoot(s, 8000 + elapsed).reward, reward);
+    assert.equal(s.points, reward); assert.equal(s.quickDrawBest, elapsed);
+    assert.equal(q.shoot(s, 8001 + elapsed), null); assert.equal(s.points, reward);
+  }
+});
+test('Quick Draw ties, expired windows, and cancelled rounds cannot pay points', () => {
+  for (const elapsed of [350,351,5000]) {
+    const s = E.create(start), q = new E.QuickDraw(); q.start(0, () => 0); q.tick(2000);
+    assert.equal(q.shoot(s, 2000 + elapsed).kind, 'slow'); assert.equal(s.points, 0);
+  }
+  const s = E.create(start), q = new E.QuickDraw(); q.start(0, () => 0); q.tick(2000); q.tick(2350);
+  assert.equal(q.result.kind, 'slow'); assert.equal(q.shoot(s, 2351), null);
+  q.start(3000, () => 0); q.cancel(); assert.equal(q.shoot(s, 3010), null); assert.equal(s.points, 0);
+});
+test('Quick Draw records the fastest win, caps points, and retains results across upgrades', () => {
+  const s = E.create(start), q = new E.QuickDraw(); s.points = 2147483640;
+  for (const elapsed of [220,110,200]) { q.start(0, () => 0); q.tick(2000); q.shoot(s, 2000 + elapsed); }
+  assert.equal(s.quickDrawBest,110); assert.equal(s.points,2147483647); s.tutorialDone=true;
+  const restored = E.load(JSON.stringify(s),start); assert.equal(restored.quickDrawBest,110); assert.equal(restored.tutorialDone,true);
+  const old = {...s}; delete old.quickDrawBest; delete old.tutorialDone;
+  const upgraded=E.load(JSON.stringify(old),start); assert.equal(upgraded.quickDrawBest,0); assert.equal(upgraded.tutorialDone,false); assert.deepEqual(upgraded.stock,s.stock);
+  const malformed=E.load(JSON.stringify({...s,tutorialDone:'yes',quickDrawBest:-1}),start);
+  assert.equal(malformed.tutorialDone,false); assert.equal(malformed.quickDrawBest,0);
+});

@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $project 'package.json') -Raw | ConvertFrom-Json).version
-$out = Join-Path $project "release\GameFun-v$version-source.zip"
+$out = Join-Path $project "release\Shadow-the-Cat-v$version-source.zip"
 New-Item -ItemType Directory -Force -Path (Join-Path $project 'release') | Out-Null
 # Explicit public source allowlist: never bundle signing files or build caches.
 $directories = @('app\src', 'scripts', 'tests', 'reference', '.github', 'gradle\wrapper')
@@ -22,5 +22,5 @@ try {
     }
 } finally { $zip.Dispose(); $stream.Dispose() }
 $hash = (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText("$out.sha256", "$hash  GameFun-v$version-source.zip`n")
+[IO.File]::WriteAllText("$out.sha256", "$hash  Shadow-the-Cat-v$version-source.zip`n")
 Write-Host "Created public source archive: $out"

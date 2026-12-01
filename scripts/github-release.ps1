@@ -46,14 +46,14 @@ try {
     }
     if ($Publish) {
         & (Join-Path $PSScriptRoot 'verify-release.ps1')
-        $assets = @("GameFun-$tag.apk", "GameFun-$tag.apk.sha256", "GameFun-$tag-source.zip", "GameFun-$tag-source.zip.sha256")
+        $assets = @("Shadow-the-Cat-$tag.apk", "Shadow-the-Cat-$tag.apk.sha256", "Shadow-the-Cat-$tag-source.zip", "Shadow-the-Cat-$tag-source.zip.sha256")
         foreach ($name in $assets) { if (!(Test-Path -LiteralPath (Join-Path $project "release\$name"))) { throw "Missing release asset: $name" } }
         $head = (git -C $project rev-parse HEAD).Trim()
         if (git -C $project status --porcelain) { throw 'Commit the reviewed source changes before publishing.' }
         $remote = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/commits/main" -Headers $headers
         if ($remote.sha -ne $head) { throw 'Push the reviewed commit to GitHub main before publishing.' }
         if ($releases | Where-Object { $_.tag_name -eq $tag }) { throw 'This release already exists; refusing to overwrite it.' }
-        $body = @{tag_name=$tag; target_commitish=$head; name="GameFun $version"; body=[IO.File]::ReadAllText((Join-Path $project 'RELEASE_NOTES.md')); draft=$true; prerelease=$false} | ConvertTo-Json
+        $body = @{tag_name=$tag; target_commitish=$head; name="Shadow the Cat $version"; body=[IO.File]::ReadAllText((Join-Path $project 'RELEASE_NOTES.md')); draft=$true; prerelease=$false} | ConvertTo-Json
         $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers -Body $body -ContentType 'application/json'
         foreach ($name in $assets) {
             $file = Join-Path $project "release\$name"

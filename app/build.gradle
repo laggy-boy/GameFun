@@ -7,8 +7,8 @@ android {
         applicationId 'com.gamefun.shadow'
         minSdk 26
         targetSdk 36
-        versionCode 5
-        versionName '4.0.1'
+        versionCode 6
+        versionName '4.0.2'
     }
     def signingFile = rootProject.file('signing.properties')
     def environmentKey = System.getenv('GAMEFUN_KEYSTORE')

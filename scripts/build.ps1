@@ -24,10 +24,10 @@ $out = Join-Path $project 'release'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 if ($Release) {
     $apk = Join-Path $project 'app\build\outputs\apk\release\app-release.apk'
-    $name = "GameFun-v$version.apk"
+    $name = "Shadow-the-Cat-v$version.apk"
 } else {
     $apk = Join-Path $project 'app\build\outputs\apk\debug\app-debug.apk'
-    $name = "GameFun-v$version-debug.apk"
+    $name = "Shadow-the-Cat-v$version-debug.apk"
 }
 $destination = Join-Path $out $name
 Copy-Item -LiteralPath $apk -Destination $destination -Force

@@ -42,7 +42,7 @@ public class MusicService extends Service {
         super.onCreate(); instance = this;
         prefs = getSharedPreferences("gamefun", MODE_PRIVATE);
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-        session = new MediaSession(this, "GameFun music");
+        session = new MediaSession(this, "Shadow the Cat music");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPause() { pauseAndStop(); }
             @Override public void onStop() { pauseAndStop(); }
@@ -91,7 +91,7 @@ public class MusicService extends Service {
             title = track.title;
             releasePlayer();
             prefs.edit().putInt("trackIndex", index).putString("musicError", "").apply();
-            session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, "GameFun · Shadow’s music").build());
+            session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, "Shadow the Cat · Music").build());
             showNotification();
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
@@ -137,7 +137,7 @@ public class MusicService extends Service {
     private void showNotification() {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(this, "music").setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title).setContentText(playing ? "Playing · GameFun" : "Loading your music…")
+            .setContentTitle(title).setContentText(playing ? "Playing · Shadow the Cat" : "Loading your music…")
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous, "Previous", control("previous", 1)).build())

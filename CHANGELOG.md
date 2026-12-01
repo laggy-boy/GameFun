@@ -1,3 +1,11 @@
+# Shadow the Cat 4.0.2
+
+- Rename the app to Shadow the Cat while keeping the Android upgrade identity.
+- Add a first-run tutorial with skip, back/next, and replay from settings.
+- Point an arrow at the care reminder switch.
+- Add Quick Draw from the supplied C++ rules, with touch/Space controls, tiered rewards, saved best reaction, and cancellation of interrupted duels.
+- Expand engine/UI regressions for onboarding, upgrade preservation, reaction boundaries, held touches, cancellation, and compact layouts.
+
 # GameFun 4.0.1
 
 - Home shows task text only when a pending task exists. Removed its completed-task count and empty task placeholder.

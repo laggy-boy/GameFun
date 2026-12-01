@@ -966,6 +966,94 @@ void rockPaperScissorsGame()
     finishPetMenu(started);
 }
 
+int quickDrawReward(unsigned long reactionMs)
+{
+    if (reactionMs <= 1000) return 100;
+    if (reactionMs <= 1500) return 50;
+    if (reactionMs <= 2000) return 25;
+    return 10;
+}
+
+bool quickDrawWins(unsigned long elapsedMs, unsigned long limitMs)
+{
+    return elapsedMs < limitMs;
+}
+
+void quickDrawGame()
+{
+    time_t started = time(0);
+    // Random reaction windows from 350 to 3000 ms in 50 ms steps.
+    unsigned long limitMs = 350 + (rand() % 54) * 50;
+    system("cls");
+    cout << "========== SHADOW'S QUICK DRAW ==========\n\n";
+    cout << "Shadow draws in " << limitMs / 1000 << "."
+         << setfill('0') << setw(2) << (limitMs % 1000) / 10 << setfill(' ')
+         << " seconds after FIRE!\n";
+    cout << "Win reward depends on YOUR reaction time:\n";
+    cout << "Up to 1.00s: 100 | Up to 1.50s: 50 | Up to 2.00s: 25 | Slower: 10\n\n";
+    cout << "Wait for FIRE!, then press SPACE before Shadow!\n";
+    cout << "Shooting early loses.\n";
+    cout << "Pet timer paused | [B] Back\n\n";
+    cout << "Press any key to get ready..." << flush;
+    char ready = petGetch();
+    if (ready == 'b' || ready == 'B') { finishPetMenu(started); return; }
+    while (_kbhit()) _getch();
+    cout << "\n\nShadow reaches for his hat... WAIT...\n" << flush;
+    unsigned long delay = 2000 + rand() % 3001;
+    DWORD waitingStarted = GetTickCount();
+    bool early = false;
+    while (DWORD(GetTickCount() - waitingStarted) < delay) {
+        if (_kbhit()) {
+            char key = _getch();
+            if (key == 'b' || key == 'B') { finishPetMenu(started); return; }
+            if (key == ' ') { early = true; break; }
+        }
+        petSleep(5);
+    }
+    // Inputs buffered before the cue still count as early shots.
+    while (!early && _kbhit()) {
+        char key = _getch();
+        if (key == 'b' || key == 'B') { finishPetMenu(started); return; }
+        if (key == ' ') early = true;
+    }
+    if (early) cout << "\nFOUL! You fired before the signal. No points.\n";
+    else {
+        cout << "\n*** FIRE! ***\n" << flush;
+        DWORD fireStarted = GetTickCount();
+        bool shot = false;
+        unsigned long elapsed = limitMs;
+        while (DWORD(GetTickCount() - fireStarted) < limitMs) {
+            if (_kbhit()) {
+                DWORD pressedAt = GetTickCount();
+                char key = _getch();
+                if (key == 'b' || key == 'B') { finishPetMenu(started); return; }
+                if (key == ' ') {
+                    elapsed = DWORD(pressedAt - fireStarted);
+                    shot = true;
+                    break;
+                }
+            }
+            petSleep(5);
+        }
+        if (shot) {
+            cout << "Reaction: " << elapsed << " ms\n";
+        }
+        if (shot && quickDrawWins(elapsed, limitMs)) {
+            int reward = quickDrawReward(elapsed);
+            awardGamePoints(reward);
+            cout << "YOU WON! +" << reward << " shop points!\n";
+        }
+        else cout << "Too slow! Shadow won the duel. No points.\n";
+    }
+    cout << "\nShop points: " << points << "\n";
+    // Let the shot key's auto-repeat settle before returning to the menus.
+    petSleep(500);
+    while (_kbhit()) _getch();
+    cout << "Press any key to return." << flush;
+    petGetch();
+    finishPetMenu(started);
+}
+
 void minigameMenu()
 {
     time_t started = time(0);
@@ -978,6 +1066,7 @@ void minigameMenu()
         cout << "[3] Guess the Number - up to 20 points\n\n";
         cout << "[4] Rock Paper Scissors - win 50 points\n\n";
         cout << "[5] Casino\n\n";
+        cout << "[6] Quick Draw - random speed, 10-100 points\n\n";
         cout << "[B] Back to Shadow\n";
         char key = petGetch();
         if (key == 'b' || key == 'B') break;
@@ -988,6 +1077,7 @@ void minigameMenu()
         else if (key == '3') guessNumberGame();
         else if (key == '4') rockPaperScissorsGame();
         else if (key == '5') casino();
+        else if (key == '6') quickDrawGame();
         if (petDeathPending) return;
         started = time(0);
     }

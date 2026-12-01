@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
-                else { CareReminder.schedule(MainActivity.this); message("Care reminders are enabled in GameFun. Check Android notification settings if needed."); }
+                else { CareReminder.schedule(MainActivity.this); message("Care reminders are enabled in Shadow the Cat. Check Android notification settings if needed."); }
             });
         }
     }
