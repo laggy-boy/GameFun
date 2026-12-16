@@ -608,6 +608,7 @@ test('Local chat selects installed models, escapes replies, handles errors and i
 
 test('Chat errors and empty model lists stay usable on small screens without changing game points',async({page})=>{
   await page.setViewportSize({width:320,height:480});await installAiFixture(page);await seed(page,{page:'chat',points:89});
+  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');
   for(const result of [{error:'Cannot reach local Ollama'},{models:[]}]){
     await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
     await page.evaluate(result=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify(result));},result);
@@ -624,4 +625,25 @@ test('Home music label reflects playing and paused tracks and hides after stoppi
   await page.getByRole('button',{name:'My pet',exact:true}).click();
   await page.evaluate(()=>{const previous=Android.musicStatus;Android.musicStatus=()=>JSON.stringify({...JSON.parse(previous()),playing:false,paused:false});});
   await expect(page.locator('#home-song')).not.toBeVisible();
+});
+
+test('server field opens blank, avoids empty requests, and remembers only the owner-entered address',async({page})=>{
+  await installAiFixture(page);
+  await seed(page,{page:'chat',ollamaEndpoint:'http://127.0.0.1:11434',points:77});
+  await expect(page.getByLabel('Ollama server address')).toHaveValue('');
+  await expect(page.getByLabel('Ollama server address')).toHaveAttribute('placeholder','Enter your local server address');
+  await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  await expect(page.locator('#ai-status')).toHaveText('Enter your local server address first.');
+  expect(await page.evaluate(()=>window.aiFixture.requests.length)).toBe(0);
+  await page.getByLabel('Ollama server address').fill('http://127.0.0.1:11434');
+  await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  expect(await page.evaluate(()=>window.aiFixture.requests.at(-1).endpoint)).toBe('http://127.0.0.1:11434');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();await page.reload();
+  await expect(page.getByLabel('Ollama server address')).toHaveValue('http://127.0.0.1:11434');
+  await expect(page.locator('#balance')).toHaveText('77');
+  await page.getByLabel('Ollama server address').fill('');
+  await page.getByRole('button',{name:'Back to Shadow',exact:false}).click();
+  await page.getByRole('button',{name:'Chat with Shadow',exact:true}).click();await page.reload();
+  await expect(page.getByLabel('Ollama server address')).toHaveValue('');
+  await page.screenshot({path:'.qa/screenshots/chat-empty-address.png'});
 });

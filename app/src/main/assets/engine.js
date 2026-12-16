@@ -15,7 +15,7 @@
       nextHunger: now + HUNGER_INTERVAL, nextTax: now + 2 * HOUR, lastSeen: now,
       sleeping: false, deadline: 0, dead: false, afk: false, afkAt: now,
       tasks: [], completed: 0, best: 0, snake: null, guess: null, rps: null, reminders: false,
-      tutorialDone: false, quickDrawBest: 0, quickDrawReadyAt: 0, quickDrawActive: false, cylinder: null, ollamaEndpoint: 'http://127.0.0.1:11434', ollamaModel: '' };
+      tutorialDone: false, quickDrawBest: 0, quickDrawReadyAt: 0, quickDrawActive: false, cylinder: null, ollamaEndpoint: '', ollamaEndpointSet: false, ollamaModel: '' };
   }
   function load(raw, now = Date.now()) {
     try {
@@ -35,7 +35,10 @@
       result.quickDrawReadyAt = Number.isFinite(s.quickDrawReadyAt) && s.quickDrawReadyAt >= 0 ? s.quickDrawReadyAt : 0;
       result.quickDrawActive = false;
       if (s.quickDrawActive === true) result.quickDrawReadyAt = Math.max(result.quickDrawReadyAt, now + HOUR);
-      result.ollamaEndpoint = typeof s.ollamaEndpoint === 'string' && s.ollamaEndpoint.length <= 200 ? s.ollamaEndpoint : 'http://127.0.0.1:11434';
+      const savedEndpoint = typeof s.ollamaEndpoint === 'string' && s.ollamaEndpoint.length <= 200 ? s.ollamaEndpoint : '';
+      // Clear the old automatic localhost value once, while retaining addresses entered by the owner.
+      result.ollamaEndpointSet = s.ollamaEndpointSet === true || (savedEndpoint !== '' && savedEndpoint !== 'http://127.0.0.1:11434');
+      result.ollamaEndpoint = result.ollamaEndpointSet ? savedEndpoint : '';
       result.ollamaModel = typeof s.ollamaModel === 'string' && s.ollamaModel.length <= 200 ? s.ollamaModel : '';
       const c = s.cylinder;
       if (c && (!['active','safe','over'].includes(c.phase) || !Number.isInteger(c.current) || c.current < 1 || c.current > 6 || !Number.isInteger(c.loaded) || c.loaded < c.current || c.loaded > 6 || typeof c.lookUsed !== 'boolean' || (c.reveal !== null && (!Number.isInteger(c.reveal) || c.reveal < 1 || c.reveal > 6)))) result.cylinder = null;

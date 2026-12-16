@@ -1,6 +1,6 @@
 # Shadow the Cat
 
-Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.3**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.4**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
 - Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, within the same compact mobile layout.
 - A compact Home with a centered menu with a Chat with Shadow entry, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
@@ -17,9 +17,11 @@ Previously GameFun. A virtual pet, a little arcade, and a companion for your eve
 
 ## Install or upgrade
 
-Install `release/Shadow-the-Cat-v4.0.3.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.3 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/Shadow-the-Cat-v4.0.4.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.4 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
 
 ## Chat with Shadow
+
+The local server address starts empty. Type your own address before choosing Connect / refresh; an empty field sends no request. Upgrading clears the previous automatically filled localhost address. Addresses you enter yourself stay saved on your device.
 
 Install Ollama and download a chat-capable local model on your computer. Connect the phone and computer to the same local network. In the app, open **Chat with Shadow**, expand **Ollama connection**, enter the computer’s private IP and Ollama port (for example, `http://192.168.1.10:11434`), then choose **Connect / refresh** and select a model. Ollama must listen on that local address and the computer’s firewall must allow the phone to reach the port. A phone’s `127.0.0.1` refers to that phone, not the computer; the Android emulator can use `10.0.2.2` to reach its host.
 

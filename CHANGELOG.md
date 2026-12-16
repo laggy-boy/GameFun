@@ -1,3 +1,9 @@
+# Shadow the Cat 4.0.4
+
+- Start the local Ollama server address field empty, with a text prompt to enter your own address.
+- Clear the old automatic localhost value on upgrade while preserving addresses typed by the owner.
+- Reject empty connection attempts before any network request, and retain a deliberately cleared field across reopening.
+
 # Shadow the Cat 4.0.3
 
 - Port the supplied v4.0.3 C++ source: eight-hour hunger, one-hour Quick Draw cooldown, Home music title, five new arcade activities, and local Ollama chat.

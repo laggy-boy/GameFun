@@ -278,3 +278,17 @@ test('Word of the Day uses local calendar dates with leap-year and 31-day wrap b
   assert.deepEqual(E.dailyWord(new Date(2026,11,16,0,0)),E.dailyWord(new Date(2026,11,16,23,59)));
   assert.notEqual(E.dailyWord(new Date(2026,11,16,23,59)).word,E.dailyWord(new Date(2026,11,17,0,0)).word);
 });
+
+test('server address starts blank, clears the old automatic default, and retains owner input',()=>{
+  assert.equal(E.create(start).ollamaEndpoint,'');
+  for(const raw of ['',null,42,'http://127.0.0.1:11434']) {
+    const old={...E.create(start),ollamaEndpoint:raw,points:77};delete old.ollamaEndpointSet;
+    const migrated=E.load(JSON.stringify(old),start);assert.equal(migrated.ollamaEndpoint,'');assert.equal(migrated.points,77);
+  }
+  for(const address of ['http://192.168.1.10:11434','http://127.0.0.1:11434','']) {
+    const typed={...E.create(start),ollamaEndpoint:address,ollamaEndpointSet:true};
+    assert.equal(E.load(JSON.stringify(typed),start).ollamaEndpoint,address);
+  }
+  const custom={...E.create(start),ollamaEndpoint:'http://10.0.0.2:11434'};delete custom.ollamaEndpointSet;
+  assert.equal(E.load(JSON.stringify(custom),start).ollamaEndpoint,'http://10.0.0.2:11434');
+});
