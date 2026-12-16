@@ -3,15 +3,15 @@ const assert = require('node:assert/strict');
 const E = require('../app/src/main/assets/engine.js');
 const start = 1_800_000_000_000, H = E.HOUR, M = E.MINUTE;
 test('offline hunger catches up and death cannot be bypassed by feeding', () => {
-  const s = E.create(start); E.advance(s, start + 3 * H);
+  const s = E.create(start); E.advance(s, start + 24 * H);
   assert.equal(s.dead, true); assert.equal(s.hunger, 150);
-  assert.ok(E.feed(s, 0, start + 3 * H));
-  E.revive(s, start + 3 * H); assert.equal(s.stock[0], 2);
+  assert.ok(E.feed(s, 0, start + 24 * H));
+  E.revive(s, start + 24 * H); assert.equal(s.stock[0], 2);
 });
 test('sleep gives 24 hours grace after reaching hunger 150', () => {
   const s = E.create(start); E.sleep(s, start);
-  E.advance(s, start + 26 * H); assert.equal(s.dead, false);
-  E.advance(s, start + 27 * H); assert.equal(s.dead, true);
+  E.advance(s, start + 47 * H); assert.equal(s.dead, false);
+  E.advance(s, start + 48 * H); assert.equal(s.dead, true);
 });
 test('AFK is identical across many ticks and one process death', () => {
   const a = E.create(start), b = E.create(start);
@@ -33,18 +33,18 @@ test('AFK cannot accumulate after pet death even if not reopened for days', () =
 });
 test('food bonuses only extend next hunger and enforce inventory and cooldown', () => {
   const s = E.create(start); s.hunger = 100; s.stock[1] = 2;
-  assert.equal(E.feed(s, 1, start), null); assert.equal(s.nextHunger, start + 2 * H);
-  assert.ok(E.feed(s, 1, start)); E.advance(s, start + 2 * H);
-  assert.equal(s.hunger, 100); assert.equal(s.nextHunger, start + 3 * H);
+  assert.equal(E.feed(s, 1, start), null); assert.equal(s.nextHunger, start + 9 * H);
+  assert.ok(E.feed(s, 1, start)); E.advance(s, start + 9 * H);
+  assert.equal(s.hunger, 100); assert.equal(s.nextHunger, start + 17 * H);
 });
 test('only visible menu time freezes hunger; tax still runs', () => {
   const s = E.create(start); s.points = 100;
   E.advance(s, start + 2 * H, true); assert.equal(s.hunger, 0); assert.equal(s.points, 0);
-  E.advance(s, start + 3 * H, false); assert.equal(s.hunger, 50);
+  E.advance(s, start + 10 * H, false); assert.equal(s.hunger, 50);
 });
 test('clock rollback retains remaining deadlines', () => {
   const s = E.create(start); E.advance(s, start - H);
-  assert.equal(s.nextHunger - s.lastSeen, H); assert.equal(s.nextTax - s.lastSeen, 2 * H);
+  assert.equal(s.nextHunger - s.lastSeen, 8 * H); assert.equal(s.nextTax - s.lastSeen, 2 * H);
 });
 test('roulette jackpot adds twice the bet and leaves the remaining balance alone', () => {
   const s = E.create(start); s.points = 100;
@@ -85,14 +85,14 @@ test('normal sleep preserves the hunger deadline, premium bonus, and tax deadlin
 });
 test('sleep does not pause hunger; only waking from active grace gives a feeding hour', () => {
   const s = E.create(start); E.sleep(s,start);
-  E.advance(s,start+3*H); assert.equal(s.hunger,150); assert.equal(s.dead,false);
-  E.sleep(s,start+4*H);
-  assert.equal(s.nextHunger,start+5*H); assert.equal(s.deadline,0); assert.equal(s.sleeping,false);
-  E.advance(s,start+5*H); assert.equal(s.dead,true);
+  E.advance(s,start+24*H); assert.equal(s.hunger,150); assert.equal(s.dead,false);
+  E.sleep(s,start+25*H);
+  assert.equal(s.nextHunger,start+26*H); assert.equal(s.deadline,0); assert.equal(s.sleeping,false);
+  E.advance(s,start+26*H); assert.equal(s.dead,true);
 });
 test('an expired sleeping grace period cannot be bypassed by waking', () => {
   const s = E.create(start); E.sleep(s,start);
-  E.advance(s,start+27*H); E.sleep(s,start+27*H);
+  E.advance(s,start+48*H); E.sleep(s,start+27*H);
   assert.equal(s.dead,true); assert.equal(s.sleeping,true);
 });
 test('snake allows departing tail and prevents rapid direction reversal', () => {
@@ -197,4 +197,84 @@ test('Quick Draw records the fastest win, caps points, and retains results acros
   const upgraded=E.load(JSON.stringify(old),start); assert.equal(upgraded.quickDrawBest,0); assert.equal(upgraded.tutorialDone,false); assert.deepEqual(upgraded.stock,s.stock);
   const malformed=E.load(JSON.stringify({...s,tutorialDone:'yes',quickDrawBest:-1}),start);
   assert.equal(malformed.tutorialDone,false); assert.equal(malformed.quickDrawBest,0);
+});
+
+test('v4.0.3 keeps the legacy countdown once, then uses eight hours, including new lives', () => {
+  const old={...E.create(start),nextHunger:start+H,points:123,tasks:[{id:'1',text:'Keep me'}]};
+  delete old.quickDrawReadyAt; delete old.quickDrawActive;
+  const upgraded=E.load(JSON.stringify(old),start); assert.equal(upgraded.nextHunger,start+H);
+  E.advance(upgraded,start+H); assert.equal(upgraded.hunger,50); assert.equal(upgraded.nextHunger,start+9*H);
+  assert.equal(upgraded.tasks[0].text,'Keep me'); assert.equal(upgraded.points,123);
+  E.revive(upgraded,start+10*H); assert.equal(upgraded.nextHunger,start+18*H);
+});
+
+test('Quick Draw cooldown starts after every completed or abandoned duel and survives process loss', () => {
+  for(const mode of ['early','win','slow','cancel']) {
+    const s=E.create(start),q=new E.QuickDraw();
+    assert.equal(E.startQuickDraw(s,q,0,start,()=>0),true);
+    if(mode==='cancel')q.cancel();
+    else if(mode==='early')q.shoot(s,100);
+    else {q.tick(2000); if(mode==='win')q.shoot(s,2100);else q.tick(2350);}
+    E.finishQuickDraw(s,q,start+10000); assert.equal(s.quickDrawReadyAt,start+10000+H);
+    const restored=E.load(JSON.stringify(s),start+20000);
+    assert.equal(E.startQuickDraw(restored,new E.QuickDraw(),0,start+H),false);
+    assert.equal(E.startQuickDraw(restored,new E.QuickDraw(),0,start+H+10000,()=>0),true);
+  }
+  const s=E.create(start),q=new E.QuickDraw();
+  assert.equal(s.quickDrawReadyAt,0); q.cancel(); E.finishQuickDraw(s,q,start); assert.equal(s.quickDrawReadyAt,0);
+  E.startQuickDraw(s,q,0,start,()=>0);
+  const restored=E.load(JSON.stringify(s),start+30000); assert.equal(restored.quickDrawActive,false);
+  assert.equal(restored.quickDrawReadyAt,start+30000+H);
+  E.advance(restored,start+30000); E.advance(restored,start-M); assert.equal(restored.quickDrawReadyAt-(start-M),H);
+});
+
+test('Cylinder preserves its loaded chamber and inspect use, and settles rewards only once', () => {
+  for(let loaded=1;loaded<=6;loaded++) {
+    const s=E.create(start); E.startCylinder(s,()=>(loaded-1)/6);
+    E.startCylinder(s,()=>.99); assert.equal(s.cylinder.loaded,loaded);
+    const look=E.inspectCylinder(s); assert.deepEqual(look,{chamber:2,loaded:loaded===2});
+    assert.equal(E.inspectCylinder(s),null);
+    const restored=E.load(JSON.stringify(s),start); assert.equal(restored.cylinder.loaded,loaded); assert.equal(restored.cylinder.lookUsed,true);
+    while(restored.cylinder.current<loaded)assert.equal(E.pullCylinder(restored),true);
+    assert.equal(E.quitCylinder(restored),100); assert.equal(E.quitCylinder(restored),null); assert.equal(E.pullCylinder(restored),null); assert.equal(restored.points,100);
+  }
+});
+
+test('Cylinder collection matches distance and loaded pulls cannot award a reward', () => {
+  for(const [loaded,reward]of [[1,100],[2,50],[3,0],[6,0]]) {
+    const s=E.create(start); E.startCylinder(s,()=>(loaded-1)/6); assert.equal(E.quitCylinder(s),reward); assert.equal(s.points,reward);
+  }
+  const s=E.create(start); E.startCylinder(s,()=>0); assert.equal(E.pullCylinder(s),false); assert.equal(E.quitCylinder(s),null); assert.equal(s.points,0);
+  E.startCylinder(s,()=>.99); for(let i=0;i<5;i++)E.pullCylinder(s);
+  assert.deepEqual(E.inspectCylinder(s),{chamber:6,loaded:true});
+  const bad={...s,cylinder:{...s.cylinder,loaded:99}}; assert.equal(E.load(JSON.stringify(bad),start).cylinder,null);
+});
+
+test('Fishing reward boundaries, early reels, timeout, repeat input, and cancellation', () => {
+  for(const[roll,reward]of [[1,10],[65,10],[66,25],[90,25],[91,50],[100,50]])assert.equal(E.fishingReward(roll),reward);
+  for(const[roll,reward]of [[0,10],[.65,25],[.9,50]]) {
+    const s=E.create(start),f=new E.Fishing(); f.start(0,()=>0); assert.equal(f.waitUntil,2500);
+    f.tick(4000); assert.equal(f.reel(s,5499,()=>roll),reward); assert.equal(f.reel(s,5500),null); assert.equal(s.points,reward);
+  }
+  const s=E.create(start),f=new E.Fishing(); f.start(0,()=>.999999);assert.equal(f.waitUntil,6000);
+  assert.equal(f.reel(s,7000),0); assert.match(f.result,/early/);
+  f.start(0,()=>0);f.tick(2500);assert.equal(f.reel(s,4000),0);
+  f.start(0,()=>0);f.tick(2500);f.tick(4000);assert.equal(f.reel(s,4001),null);
+  f.start(0,()=>0);f.cancel();assert.equal(f.reel(s,100),null);assert.equal(s.points,0);
+});
+
+test('Coin Flip and Tarot stay within the source outcomes without changing points', () => {
+  assert.equal(E.coinFlip(()=>0),1);assert.equal(E.coinFlip(()=>.999999),2);
+  let i=0;const sequence=[0,0,.999999,.999999],rng=()=>sequence[i++];
+  assert.deepEqual(E.drawTarot(rng),{name:'The Fool',reversed:false,prompt:'A fresh start. What small adventure could you try?'});
+  assert.equal(E.drawTarot(rng).name,'The World');
+});
+
+test('Word of the Day uses local calendar dates with leap-year and 31-day wrap behavior', () => {
+  const names=[];for(let d=1;d<=31;d++)names.push(E.dailyWord(new Date(2026,0,d)).word);
+  assert.equal(new Set(names).size,31);
+  assert.deepEqual(E.dailyWord(new Date(2024,1,29)),E.dailyWord(new Date(2024,2,31)));
+  assert.notEqual(E.dailyWord(new Date(2024,1,28)).word,E.dailyWord(new Date(2024,2,1)).word);
+  assert.deepEqual(E.dailyWord(new Date(2026,11,16,0,0)),E.dailyWord(new Date(2026,11,16,23,59)));
+  assert.notEqual(E.dailyWord(new Date(2026,11,16,23,59)).word,E.dailyWord(new Date(2026,11,17,0,0)).word);
 });

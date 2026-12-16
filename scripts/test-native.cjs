@@ -15,3 +15,8 @@ for (const [name, args] of [
   if (result.error) throw result.error;
   if (result.status) process.exit(result.status);
 }
+
+for (const [name,args] of [
+  ['javac',['--add-modules','jdk.httpserver','-d',out,path.join(root,'app/src/main/java/com/gamefun/shadow/OllamaTransport.java'),path.join(root,'tests/native/OllamaTransportTest.java')]],
+  ['java',['--add-modules','jdk.httpserver','-cp',out,'com.gamefun.shadow.OllamaTransportTest']]
+]) { const result=spawnSync(bin(name),args,{stdio:'inherit',cwd:root}); if(result.error)throw result.error; if(result.status)process.exit(result.status); }

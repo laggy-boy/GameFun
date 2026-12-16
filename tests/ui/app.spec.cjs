@@ -127,7 +127,7 @@ test('sleep, pet reset, and Android back contract preserve possessions', async (
   expect(await page.evaluate(() => window.GameFunBack())).toBe(true);
   await expect(page.locator('#dialog')).not.toBeVisible();
   const now = Date.now();
-  await seed(page, {points:12, stock:[5,2,1], nextHunger:now-E.HOUR*4});
+  await seed(page, {points:12, stock:[5,2,1], nextHunger:now-E.HOUR*24});
   await page.getByRole('button', {name:'Give Shadow a fresh start'}).click();
   await expect(page.locator('#hunger-number')).toHaveText('0 / 150');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gamefun-v1')));
@@ -206,13 +206,13 @@ test('home status and centered menu fit on one screen at phone and landscape siz
     expect(bounds.horizontal).toBe(false); expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport);
     await expect(page.locator('#system-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
     await expect(page.locator('#tax-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
-    await expect(page.locator('.home-menu button')).toHaveCount(6);
+    await expect(page.locator('.home-menu button')).toHaveCount(7);
     await expect(page.getByText('A little play, a little progress')).toHaveCount(0);
   }
 });
 test('all app controls fit on a small screen while long lists scroll inside their panels', async ({ page }) => {
   await page.setViewportSize({width:320,height:480});
-  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw']) {
+  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw','coin','cylinder','fishing','word','tarot','chat']) {
     await seed(page,{page:screen,points:100, tasks:Array.from({length:10},(_,i)=>({id:String(i),text:`Task ${i+1}`}))});
     const size = await page.locator('#main').evaluate(el => ({height:el.clientHeight,content:el.scrollHeight}));
     expect(size.content, `${screen} fits without scrolling the page`).toBeLessThanOrEqual(size.height + 1);
@@ -468,7 +468,7 @@ test('Quick Draw touch fires early on press even when the finger is held past th
 });
 
 test('Quick Draw wins once by touch, saves its best, times out, and cancels in background', async ({ page }) => {
-  await seed(page,{page:'quickdraw'}); await page.clock.install();
+  await seed(page,{page:'quickdraw',nextTax:Date.now()+10*E.HOUR}); await page.clock.install();
   await page.evaluate(()=>{Math.random=()=>0;});
   await page.getByRole('button',{name:'Start duel',exact:true}).click();
   await page.clock.runFor(2050); await expect(page.locator('#quick-signal')).toHaveText('FIRE!');
@@ -479,9 +479,14 @@ test('Quick Draw wins once by touch, saves its best, times out, and cancels in b
   await expect(page.locator('#balance')).toHaveText('100');
   await expect(page.locator('.quick-stats')).toContainText(/BEST\s*\d+ ms/);
   await expect(page.locator('#quick-signal')).toHaveText('READY?');
+  await expect(page.getByRole('button',{name:'Start duel',exact:true})).toBeDisabled();
+  await expect(page.locator('#quick-cooldown')).toContainText('Next duel in');
+  await page.clock.fastForward(E.HOUR+1000);
   await page.evaluate(()=>{Math.random=()=>0;});
   await page.getByRole('button',{name:'Start duel',exact:true}).click();
   await page.clock.runFor(2450); await expect(page.locator('#quick-signal')).toHaveText('TOO SLOW');
+  await expect(page.getByRole('button',{name:'Try another duel',exact:true})).toBeDisabled();
+  await page.clock.fastForward(E.HOUR+1000);
   await page.getByRole('button',{name:'Try another duel',exact:true}).click();
   await page.evaluate(()=>window.GameFunLifecycle(false));
   await page.clock.runFor(5000); await page.evaluate(()=>window.GameFunLifecycle(true));
@@ -500,4 +505,123 @@ test('Shadow the Cat branding and Quick Draw controls fit small phones with larg
   const overflow=await page.evaluate(()=>({horizontal:document.documentElement.scrollWidth>innerWidth,vertical:document.querySelector('#main').scrollHeight>document.querySelector('#main').clientHeight+1}));
   expect(overflow).toEqual({horizontal:false,vertical:false});
   await page.screenshot({path:'.qa/screenshots/quickdraw.png'});
+});
+
+test('all eleven arcade activities are reachable through compact pages', async ({page})=>{
+  await page.setViewportSize({width:320,height:480});
+  await page.getByRole('button',{name:'Arcade',exact:true}).click();
+  await expect(page.locator('.game-card')).toHaveCount(6);
+  await page.getByRole('button',{name:'More →',exact:true}).click();
+  await expect(page.locator('.game-card')).toHaveCount(5);
+  for(const id of ['coin','cylinder','fishing','word','tarot'])await expect(page.locator(`.game-card[data-page="${id}"]`)).toBeInViewport();
+  await page.screenshot({path:'.qa/screenshots/arcade-more.png'});
+  await page.getByRole('button',{name:'Previous',exact:false}).click();
+  await expect(page.locator('.game-card[data-page="snake"]')).toBeVisible();
+});
+
+test('Coin Flip animates both yes/no outcomes without awarding points',async({page})=>{
+  await seed(page,{page:'coin',points:42});await page.clock.install();
+  await page.evaluate(()=>{Math.random=()=>0;});await page.getByRole('button',{name:'Flip coin',exact:true}).click();
+  await expect(page.locator('.coin')).toHaveClass(/flipping/);await page.clock.fastForward(1000);
+  await expect(page.locator('.coin')).toHaveText('YES');await expect(page.locator('#balance')).toHaveText('42');
+  await page.evaluate(()=>{Math.random=()=>.99;});await page.getByRole('button',{name:'Flip coin',exact:true}).click();await page.clock.fastForward(1000);
+  await expect(page.locator('.coin')).toHaveText('NO');await expect(page.locator('#balance')).toHaveText('42');
+});
+
+test('Cylinder keeps its roll and one inspect across reopening, and collection pays once',async({page})=>{
+  await seed(page,{page:'cylinder',cylinder:{loaded:3,current:1,phase:'active',lookUsed:false,reveal:null,result:''}});
+  await page.getByRole('button',{name:'Inspect next chamber',exact:true}).click();
+  await expect(page.locator('.screen-cylinder')).toContainText('chamber 2 is empty');
+  await page.getByRole('button',{name:'Pull chamber 1',exact:true}).click();await page.reload();
+  await expect(page.getByRole('button',{name:'Inspect next chamber · Used',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Pull chamber 2',exact:true}).click();
+  await page.getByRole('button',{name:'Quit & collect',exact:true}).click();await expect(page.locator('#balance')).toHaveText('100');
+  await page.reload();await expect(page.locator('#balance')).toHaveText('100');
+  await expect(page.getByRole('button',{name:'New round',exact:true})).toBeVisible();
+  await seed(page,{page:'cylinder',cylinder:{loaded:1,current:1,phase:'active',lookUsed:false,reveal:null,result:''}});
+  await page.getByRole('button',{name:'Pull chamber 1',exact:true}).click();await expect(page.locator('#balance')).toHaveText('0');
+  await expect(page.locator('.game-message')).toContainText('no points');
+});
+
+test('Fishing wins by touch only after BITE, blocks repeated rewards, and cancels away',async({page})=>{
+  await seed(page,{page:'fishing'});await page.clock.install();await page.evaluate(()=>{Math.random=()=>0;});
+  await page.getByRole('button',{name:'Cast your line',exact:true}).click();await page.clock.runFor(2550);
+  await expect(page.locator('#fish-signal')).toHaveText('BITE! Reel now!');
+  await page.evaluate(()=>{Math.random=()=>.95;});await page.getByRole('button',{name:'Reel in',exact:true}).tap();
+  await expect(page.locator('.game-message')).toContainText('golden fish');await expect(page.locator('#balance')).toHaveText('50');
+  await page.getByRole('button',{name:'Reel in',exact:true}).dispatchEvent('pointerdown',{button:0,isPrimary:true});await expect(page.locator('#balance')).toHaveText('50');
+  await page.getByRole('button',{name:'Cast your line',exact:true}).click();await page.evaluate(()=>window.GameFunLifecycle(false));
+  await page.clock.fastForward(7000);await page.evaluate(()=>window.GameFunLifecycle(true));
+  await expect(page.locator('.game-message')).toContainText('Cast cancelled');await expect(page.locator('#balance')).toHaveText('50');
+});
+
+test('Fishing early held touch loses and Word of the Day changes at local midnight',async({page})=>{
+  await seed(page,{page:'fishing'});await page.clock.install();await page.evaluate(()=>{Math.random=()=>0;});
+  await page.getByRole('button',{name:'Cast your line',exact:true}).click();
+  await page.getByRole('button',{name:'Reel in',exact:true}).dispatchEvent('pointerdown',{button:0,isPrimary:true,pointerType:'touch'});
+  await page.clock.runFor(3000);await expect(page.locator('.game-message')).toContainText('Too early');await expect(page.locator('#balance')).toHaveText('0');
+  await seed(page,{page:'word'});const midnight=await page.evaluate(()=>new Date(2026,11,16,23,59).getTime());
+  await page.clock.setFixedTime(midnight);await page.clock.runFor(600);const word=await page.locator('#daily-word').textContent();
+  await page.clock.setFixedTime(midnight+120000);await page.clock.runFor(600);await expect(page.locator('#daily-word')).not.toHaveText(word);
+  await page.screenshot({path:'.qa/screenshots/word.png'});
+});
+
+test('Tarot shows source text and orientation without changing the balance',async({page})=>{
+  await seed(page,{page:'tarot',points:55});await page.clock.install();await page.evaluate(()=>{Math.random=()=>.99;});
+  await page.getByRole('button',{name:'Draw a card',exact:true}).click();await page.clock.fastForward(800);
+  await expect(page.locator('.tarot-card h2')).toHaveText('The World');await expect(page.locator('.tarot-card')).toContainText('REVERSED');
+  await expect(page.locator('.tarot-card p')).toContainText('Finish one loose end');await expect(page.locator('#balance')).toHaveText('55');
+  await page.screenshot({path:'.qa/screenshots/tarot.png'});
+});
+
+async function installAiFixture(page){
+  await page.addInitScript(()=>{
+    window.aiFixture={requests:[],cancels:0};const f=window.aiFixture;
+    window.Android={loadState:()=>localStorage.getItem('gamefun-v1')||'',saveState:s=>{localStorage.setItem('gamefun-v1',s);return true;},musicStatus:()=>JSON.stringify({revision:0}),musicLibrary:()=> '[]',
+      ollamaModels:(endpoint,id)=>{f.requests.push({type:'models',endpoint,id});},
+      ollamaChat:(endpoint,model,messages,id)=>{f.requests.push({type:'reply',endpoint,model,messages:JSON.parse(messages),id});},
+      cancelOllama:()=>{f.cancels++;}
+    };
+  });await page.reload();
+}
+
+test('Local chat selects installed models, escapes replies, handles errors and ignores cancelled responses',async({page})=>{
+  await installAiFixture(page);await page.getByRole('button',{name:'Chat with Shadow',exact:true}).click();
+  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  await page.evaluate(()=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify({models:['shadow:latest','<img src=x onerror=alert(1)>']}));});
+  await expect(page.getByLabel('Ollama model')).toHaveValue('shadow:latest');await expect(page.locator('.screen-chat img')).toHaveCount(0);
+  await page.getByLabel('Message to Shadow').fill('hello "Shadow"');await page.getByRole('button',{name:'Send',exact:true}).click();
+  expect(await page.evaluate(()=>window.aiFixture.requests.at(-1).messages.at(-1).content)).toBe('hello "Shadow"');
+  await page.evaluate(()=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify({content:'Meow <script>window.pwned=true</script>'}));});
+  await expect(page.locator('.chat-bubble.assistant p')).toHaveText('Meow <script>window.pwned=true</script>');expect(await page.evaluate(()=>window.pwned)).toBeUndefined();
+  await page.screenshot({path:'.qa/screenshots/chat.png'});
+  await page.getByLabel('Message to Shadow').fill('retry me');await page.getByRole('button',{name:'Send',exact:true}).click();
+  await page.evaluate(()=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify({error:'Server offline'}));});
+  await expect(page.locator('#ai-status')).toHaveText('Server offline');await expect(page.getByLabel('Message to Shadow')).toHaveValue('retry me');
+  await page.getByRole('button',{name:'Send',exact:true}).click();await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.evaluate(()=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify({content:'late reply'}));});
+  await expect(page.locator('.chat-log')).not.toContainText('late reply');
+  await page.getByRole('button',{name:'Back to Shadow',exact:false}).click();await page.getByRole('button',{name:'Chat with Shadow',exact:true}).click();
+  await expect(page.locator('.chat-bubble')).toHaveCount(0);await page.reload();
+  await expect(page.getByLabel('Ollama server address')).toHaveValue('http://192.168.1.10:11434');
+});
+
+test('Chat errors and empty model lists stay usable on small screens without changing game points',async({page})=>{
+  await page.setViewportSize({width:320,height:480});await installAiFixture(page);await seed(page,{page:'chat',points:89});
+  for(const result of [{error:'Cannot reach local Ollama'},{models:[]}]){
+    await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+    await page.evaluate(result=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify(result));},result);
+    await expect(page.getByRole('button',{name:'Send',exact:true})).toBeDisabled();await expect(page.locator('#balance')).toHaveText('89');
+  }
+  await expect(page.locator('#ai-status')).toContainText('No models');
+});
+
+test('Home music label reflects playing and paused tracks and hides after stopping',async({page})=>{
+  await installMusicFixture(page);await page.getByRole('button',{name:'My pet',exact:true}).click();
+  await expect(page.locator('#home-song')).toHaveText('♫ Hide me');
+  await page.evaluate(()=>{const previous=Android.musicStatus;Android.musicStatus=()=>JSON.stringify({...JSON.parse(previous()),playing:false,paused:true});});
+  await expect(page.locator('#home-song')).toContainText('Paused');await page.locator('#home-song').click();await expect(page.locator('.screen-music')).toBeVisible();
+  await page.getByRole('button',{name:'My pet',exact:true}).click();
+  await page.evaluate(()=>{const previous=Android.musicStatus;Android.musicStatus=()=>JSON.stringify({...JSON.parse(previous()),playing:false,paused:false});});
+  await expect(page.locator('#home-song')).not.toBeVisible();
 });

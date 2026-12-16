@@ -1,22 +1,31 @@
 # Shadow the Cat
 
-Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.2**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.3**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
 - Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, within the same compact mobile layout.
-- A compact Home with a centered six-button menu, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
+- A compact Home with a centered menu with a Chat with Shadow entry, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
 - Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
-- Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, points-only Roulette, and Quick Draw reaction duels.
+- Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, points-only Roulette, Quick Draw reaction duels, Coin Flip, Cylinder Roulette, Fishing, Word of the Day, and Tarot. The eleven activities use two compact arcade pages.
 - A ten-item task list with completion tracking.
 - Home displays the next task only while one exists, with no completed count or empty placeholder. Snake uses Up above Left/Down/Right; every arrow maps to its displayed direction.
 - Device MP3 scanning, recursive scans of selected folders, file imports with no 50-track cap, and search across your entire music library.
 - Hide/unhide music files without changing or deleting them. Hidden choices persist across restarts and scans; playback skips hidden tracks. Volume controls, looping, background playback, and media notification controls.
 - Local progress that catches up after the app is closed or Android kills its process. Snake resumes paused; Guess the Number and RPS retain their rounds. Quick Draw cancels interrupted duels and keeps your best winning reaction.
 - A four-step first-run tutorial with Back, Next, Skip, and replay from settings. Care reminders have a visible arrow pointing at their switch.
-- Optional care notifications. No account, ads, analytics, servers, or Internet permission.
+- A Home music label showing the playing or paused track. Tap it to open the player.
+- Optional local Ollama chat: choose your computer’s local server, refresh installed models, and talk with Shadow. The app adds network permission for this feature; the pet and arcade still work offline. No account, ads, or analytics.
 
 ## Install or upgrade
 
-Install `release/Shadow-the-Cat-v4.0.2.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.2 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/Shadow-the-Cat-v4.0.3.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.3 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+
+## Chat with Shadow
+
+Install Ollama and download a chat-capable local model on your computer. Connect the phone and computer to the same local network. In the app, open **Chat with Shadow**, expand **Ollama connection**, enter the computer’s private IP and Ollama port (for example, `http://192.168.1.10:11434`), then choose **Connect / refresh** and select a model. Ollama must listen on that local address and the computer’s firewall must allow the phone to reach the port. A phone’s `127.0.0.1` refers to that phone, not the computer; the Android emulator can use `10.0.2.2` to reach its host.
+
+The app uses [Ollama’s model-list API](https://docs.ollama.com/api/tags) and [chat API](https://docs.ollama.com/api/chat). See [Ollama’s local-network setup](https://docs.ollama.com/faq#how-can-i-expose-ollama-on-my-network) for server binding. The APK contains the client, not an embedded model. Use a downloaded local model for offline inference; your configured server controls model execution.
+
+Only loopback and private IPv4 addresses are accepted. Connections are made natively, never through a remotely navigable WebView. Requests are cancellable, have a 2 MB response limit and a two-minute timeout, and redirects are blocked. The WebView’s `connect-src 'none'` policy stays in place. Chat messages go to the server you explicitly select. Conversation history lasts only for the current chat visit and is cleared when you leave; only the address and selected model are saved. Shadow’s AI can return text and cannot modify points, tasks, files, or pet state.
 
 ## Music discovery
 
@@ -65,15 +74,20 @@ The browser preview is at `http://127.0.0.1:4173`. Native music scanning, permis
 
 ## Game rules
 
-Hunger increases by 50 per hour, to 150. Reaching 150 while awake ends the pet’s life. Sleeping grants 24 additional hours after hunger reaches 150. A fresh start retains food, tasks, and records. Ordinary sleep/wake preserves the running hunger countdown and premium-food bonus. Only waking from an active 150-hunger sleep grace period grants a new one-hour feeding window; an expired grace period cannot be bypassed.
+On upgrade, the current hunger countdown is preserved. Subsequent hunger increases and new lives use the eight-hour interval. Waking from an active 150-hunger grace period still gives exactly one rescue hour.
+
+
+Hunger increases by 50 every 8 hours, to 150. Reaching 150 while awake ends the pet’s life. Sleeping grants 24 additional hours after hunger reaches 150. A fresh start retains food, tasks, and records. Ordinary sleep/wake preserves the running hunger countdown and premium-food bonus. Only waking from an active 150-hunger sleep grace period grants a new one-hour feeding window; an expired grace period cannot be bypassed.
 
 AFK pays 10 points per complete minute and retains partial minutes. Starting AFK keeps you on its dedicated screen until you choose End AFK session; the app restores that screen if a session is active when reopened. Android Home and app switching remain available, and background earnings still catch up. AFK rewards are displayed only in AFK, not on Home. Every two hours, tax clears points; pre-tax AFK earnings are discarded. Purchased food survives. Snake pays 10 points per apple. Guess the Number chooses 1–5 and awards 20/10/5 points for success on attempt 1/2/3. Rock Paper Scissors awards 50 points for winning a first-to-five match; draws do not change scores. Roulette adds twice the bet for three matching numbers from 1–3; otherwise only the bet is lost. The maximum bet is bounded by the available balance and safe payout range, so a tiny bet cannot multiply the entire balance. No real money or redemption is involved.
 
-Quick Draw uses the supplied C++ rules: wait 2–5 seconds for FIRE!, then tap Draw (or press Space) before Shadow’s randomly chosen 350–3000 ms window, in 50 ms steps. Tapping early or tying/losing to Shadow awards nothing. Winning reactions up to 1000/1500/2000 ms earn 100/50/25 points; slower wins earn 10. Each duel pays once. Leaving the screen, opening settings, or backgrounding cancels the current duel. The fastest winning reaction is saved.
+Quick Draw uses the supplied C++ rules: wait 2–5 seconds for FIRE!, then tap Draw (or press Space) before Shadow’s randomly chosen 350–3000 ms window, in 50 ms steps. Tapping early or tying/losing to Shadow awards nothing. Winning reactions up to 1000/1500/2000 ms earn 100/50/25 points; slower wins earn 10. Each duel pays once. Every played or abandoned duel starts a one-hour cooldown, retained across reopening; merely visiting the game does not start it. Leaving the screen, opening settings, or backgrounding cancels the current duel. The fastest winning reaction is saved.
 
-The tutorial appears once after installing or updating to this version. Complete it, skip it, or close it; replay it anytime from App info and settings. Existing pets, food, tasks, and music remain intact. The launcher and interface now say Shadow the Cat; the Android package stays the same for compatible updates.
+The tutorial appears if it has not already been completed or skipped; it can be replayed at any time. Complete it, skip it, or close it; replay it anytime from App info and settings. Existing pets, food, tasks, and music remain intact. The launcher and interface say Shadow the Cat; the Android package stays the same for compatible updates.
 
-Hunger pauses in the visible tutorial, arcade, shop, feeding, and music screens unless AFK is enabled. Background time always counts. Premium food extends only the next hunger interval. Food cannot be wasted when Shadow is already full. Tasks remain usable during sleep.
+Cylinder Roulette fixes one loaded chamber for the round and permits one look. Quitting with the loaded chamber next pays 100 points, two pulls away pays 50, and farther away pays 0. A loaded pull loses the round. The round and used look survive reopening. Fishing waits 2.5–6 seconds for BITE! and requires a reel strictly before 1.5 seconds; catches pay 10/25/50 points with the source’s 65/25/10 distribution. Early or late reels pay nothing. Coin Flip returns Yes/No; Word of the Day follows the local calendar through the supplied 31-word list; Tarot draws from 22 cards with upright/reversed reflection prompts. These last three activities do not alter points.
+
+Hunger pauses in the visible tutorial, arcade, shop, feeding, music, and chat screens unless AFK is enabled. Background time always counts. Premium food extends only the next hunger interval. Food cannot be wasted when Shadow is already full. Tasks remain usable during sleep.
 
 Android can delay care notifications. Force-stop stops reminders and playback until the app reopens; saved timestamps still recover simulation progress. Uninstalling or clearing app data removes saved progress. Pet simulation needs no continuously polling background service.
 

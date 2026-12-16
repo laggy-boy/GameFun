@@ -4,7 +4,7 @@
   else root.GameEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  const HOUR = 3600000, MINUTE = 60000, LIMIT = 2147483647;
+  const HOUR = 3600000, MINUTE = 60000, LIMIT = 2147483647, HUNGER_INTERVAL = 8 * HOUR;
   const foods = [
     { name: 'Kibble', price: 50, power: 50, bonus: 0, cooldown: 0 },
     { name: 'Tuna', price: 200, power: 50, bonus: HOUR, cooldown: 2 * HOUR },
@@ -12,10 +12,10 @@
   ];
   function create(now = Date.now()) {
     return { schema: 1, points: 0, hunger: 0, stock: [2, 0, 0], ready: [0, 0, 0],
-      nextHunger: now + HOUR, nextTax: now + 2 * HOUR, lastSeen: now,
+      nextHunger: now + HUNGER_INTERVAL, nextTax: now + 2 * HOUR, lastSeen: now,
       sleeping: false, deadline: 0, dead: false, afk: false, afkAt: now,
       tasks: [], completed: 0, best: 0, snake: null, guess: null, rps: null, reminders: false,
-      tutorialDone: false, quickDrawBest: 0 };
+      tutorialDone: false, quickDrawBest: 0, quickDrawReadyAt: 0, quickDrawActive: false, cylinder: null, ollamaEndpoint: 'http://127.0.0.1:11434', ollamaModel: '' };
   }
   function load(raw, now = Date.now()) {
     try {
@@ -32,6 +32,13 @@
       result.best = Number.isInteger(s.best) && s.best >= 0 ? s.best : 0;
       result.tutorialDone = s.tutorialDone === true;
       result.quickDrawBest = Number.isInteger(s.quickDrawBest) && s.quickDrawBest >= 0 ? s.quickDrawBest : 0;
+      result.quickDrawReadyAt = Number.isFinite(s.quickDrawReadyAt) && s.quickDrawReadyAt >= 0 ? s.quickDrawReadyAt : 0;
+      result.quickDrawActive = false;
+      if (s.quickDrawActive === true) result.quickDrawReadyAt = Math.max(result.quickDrawReadyAt, now + HOUR);
+      result.ollamaEndpoint = typeof s.ollamaEndpoint === 'string' && s.ollamaEndpoint.length <= 200 ? s.ollamaEndpoint : 'http://127.0.0.1:11434';
+      result.ollamaModel = typeof s.ollamaModel === 'string' && s.ollamaModel.length <= 200 ? s.ollamaModel : '';
+      const c = s.cylinder;
+      if (c && (!['active','safe','over'].includes(c.phase) || !Number.isInteger(c.current) || c.current < 1 || c.current > 6 || !Number.isInteger(c.loaded) || c.loaded < c.current || c.loaded > 6 || typeof c.lookUsed !== 'boolean' || (c.reveal !== null && (!Number.isInteger(c.reveal) || c.reveal < 1 || c.reveal > 6)))) result.cylinder = null;
       const cell = p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 && p.x < 16 && p.y >= 0 && p.y < 16;
       const direction = p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && Math.abs(p.x) + Math.abs(p.y) === 1;
       if (s.snake && (!Array.isArray(s.snake.body) || s.snake.body.length < 1 || s.snake.body.length > 256 || !s.snake.body.every(cell) || !direction(s.snake.dir) || (s.snake.apple !== null && !cell(s.snake.apple)))) result.snake = null;
@@ -56,6 +63,7 @@
       const shift = now - s.lastSeen;
       s.nextHunger += shift; s.nextTax += shift; s.afkAt += shift;
       if (s.deadline) s.deadline += shift;
+      if (s.quickDrawReadyAt) s.quickDrawReadyAt = Math.max(0, s.quickDrawReadyAt + shift);
       s.ready = s.ready.map(t => t ? Math.max(0, t + shift) : 0);
     }
     if (freeze && !s.dead) {
@@ -67,7 +75,7 @@
       while (!s.deadline && now >= s.nextHunger) {
         const at = s.nextHunger;
         s.hunger = Math.min(150, s.hunger + 50);
-        s.nextHunger += HOUR;
+        s.nextHunger += HUNGER_INTERVAL;
         if (s.hunger === 150) {
           if (s.sleeping) s.deadline = at + 24 * HOUR;
           else { s.dead = true; diedAt = at; break; }
@@ -122,7 +130,7 @@
   }
   function revive(s, now = Date.now()) {
     s.hunger = 0; s.sleeping = false; s.dead = false;
-    s.deadline = 0; s.nextHunger = now + HOUR; s.lastSeen = now;
+    s.deadline = 0; s.nextHunger = now + HUNGER_INTERVAL; s.lastSeen = now;
   }
   function afk(s, enabled, now = Date.now()) {
     if (s.dead && enabled) return;
@@ -202,6 +210,343 @@
       this.phase = 'over'; this.result = { kind: 'cancelled', reward: 0 };
     }
   }
+  const dailyWords = [
+  [
+    "Serendipity",
+    "Finding something good by chance.",
+    "Finding my favorite song in an old playlist was serendipity."
+  ],
+  [
+    "Resilient",
+    "Able to recover after difficulty.",
+    "The resilient seedling grew after the storm."
+  ],
+  [
+    "Curious",
+    "Eager to learn or discover.",
+    "Shadow was curious about the moving coin."
+  ],
+  [
+    "Tranquil",
+    "Calm and peaceful.",
+    "The lake was tranquil at sunrise."
+  ],
+  [
+    "Persevere",
+    "Keep trying despite difficulty.",
+    "I will persevere until my program works."
+  ],
+  [
+    "Vivid",
+    "Bright, clear, or easy to imagine.",
+    "I have a vivid memory of that childhood game."
+  ],
+  [
+    "Empathy",
+    "Understanding another person's feelings.",
+    "She listened with empathy when her friend felt sad."
+  ],
+  [
+    "Whimsical",
+    "Playful and unusual in an imaginative way.",
+    "A cat running an arcade is a whimsical idea."
+  ],
+  [
+    "Diligent",
+    "Working carefully and steadily.",
+    "The diligent student checked each calculation."
+  ],
+  [
+    "Solace",
+    "Comfort during sadness or difficulty.",
+    "He found solace in quiet music."
+  ],
+  [
+    "Adapt",
+    "Change to suit a new situation.",
+    "We adapt the menu to fit the screen."
+  ],
+  [
+    "Glimmer",
+    "A faint or unsteady light.",
+    "A glimmer appeared across the water."
+  ],
+  [
+    "Candid",
+    "Honest and direct.",
+    "She gave a candid answer about her progress."
+  ],
+  [
+    "Ingenious",
+    "Clever and inventive.",
+    "His ingenious solution used only three buttons."
+  ],
+  [
+    "Nostalgia",
+    "Affectionate longing for the past.",
+    "The old game filled me with nostalgia."
+  ],
+  [
+    "Tenacious",
+    "Determined and unwilling to give up.",
+    "The tenacious player tried the level again."
+  ],
+  [
+    "Nuance",
+    "A small but meaningful difference.",
+    "The melody changed with a subtle nuance."
+  ],
+  [
+    "Gratitude",
+    "A feeling of thankfulness.",
+    "I expressed gratitude for my friend's help."
+  ],
+  [
+    "Lucid",
+    "Clear and easy to understand.",
+    "The teacher gave a lucid explanation."
+  ],
+  [
+    "Ponder",
+    "Think carefully about something.",
+    "I paused to ponder the next move."
+  ],
+  [
+    "Radiant",
+    "Shining brightly or showing happiness.",
+    "Her radiant smile lit up the room."
+  ],
+  [
+    "Humble",
+    "Modest about your importance or achievements.",
+    "He stayed humble after winning the tournament."
+  ],
+  [
+    "Intrepid",
+    "Brave when facing something difficult.",
+    "The intrepid explorer entered the cave."
+  ],
+  [
+    "Savor",
+    "Enjoy something slowly and fully.",
+    "I took a moment to savor my tea."
+  ],
+  [
+    "Coherent",
+    "Clear, logical, and connected.",
+    "We arranged the ideas into a coherent story."
+  ],
+  [
+    "Ethereal",
+    "Delicate and seeming almost otherworldly.",
+    "The piano had an ethereal sound."
+  ],
+  [
+    "Resourceful",
+    "Good at finding ways to solve problems.",
+    "The resourceful builder reused spare parts."
+  ],
+  [
+    "Kindle",
+    "Start a fire or awaken a feeling.",
+    "The project helped kindle my interest in coding."
+  ],
+  [
+    "Linger",
+    "Stay longer than expected.",
+    "The last guitar note seemed to linger."
+  ],
+  [
+    "Meticulous",
+    "Very careful about small details.",
+    "She was meticulous when editing the photograph."
+  ],
+  [
+    "Aspire",
+    "Hope and work toward achieving something.",
+    "I aspire to create my own game."
+  ]
+];
+  const tarotCards = [
+  [
+    "The Fool",
+    "A fresh start. What small adventure could you try?",
+    "Pause before a leap. What detail needs checking?"
+  ],
+  [
+    "The Magician",
+    "Use your skills. What can you make with what you have?",
+    "Refocus your effort. Which tool are you overlooking?"
+  ],
+  [
+    "The High Priestess",
+    "Listen quietly. What feeling deserves your attention?",
+    "Seek clarity. Which assumption could you question?"
+  ],
+  [
+    "The Empress",
+    "Nurture something. What could grow with a little care?",
+    "Make room for rest. Where have you been overextending?"
+  ],
+  [
+    "The Emperor",
+    "Create structure. What simple routine would help?",
+    "Loosen a rigid rule. Where would flexibility help?"
+  ],
+  [
+    "The Hierophant",
+    "Learn from experience. Whose guidance could help?",
+    "Think independently. Which tradition could you reconsider?"
+  ],
+  [
+    "The Lovers",
+    "Choose by your values. What matters most to you?",
+    "Check alignment. Are your choices matching your values?"
+  ],
+  [
+    "The Chariot",
+    "Move with purpose. What is your next clear step?",
+    "Slow down and steer. Are you pulling in two directions?"
+  ],
+  [
+    "Strength",
+    "Try gentle courage. Where can patience beat force?",
+    "Be kind to yourself. What would rebuild your confidence?"
+  ],
+  [
+    "The Hermit",
+    "Take quiet time. What becomes clear when you pause?",
+    "Reconnect. Who could you reach out to today?"
+  ],
+  [
+    "Wheel of Fortune",
+    "Change is part of life. What can you adapt to?",
+    "Focus on your choices. What is within your control?"
+  ],
+  [
+    "Justice",
+    "Look fairly at the facts. What would be an honest choice?",
+    "Check for bias. Whose perspective have you missed?"
+  ],
+  [
+    "The Hanged Man",
+    "Try another viewpoint. What could waiting teach you?",
+    "Notice what is stuck. Is there one step you can take?"
+  ],
+  [
+    "Death",
+    "An ending can mean transition. What are you ready to let go?",
+    "Change can be uncomfortable. What small shift feels possible?"
+  ],
+  [
+    "Temperance",
+    "Find a balanced pace. What needs a little moderation?",
+    "Rebalance your day. Where are you doing too much?"
+  ],
+  [
+    "The Devil",
+    "Notice a limiting habit. What choice could give you freedom?",
+    "Practice letting go. What unhelpful pattern can you interrupt?"
+  ],
+  [
+    "The Tower",
+    "Question shaky foundations. What needs honest rebuilding?",
+    "Address a small issue. What change have you been postponing?"
+  ],
+  [
+    "The Star",
+    "Make room for hope. What small thing inspires you?",
+    "Renew your energy. What helps you feel encouraged?"
+  ],
+  [
+    "The Moon",
+    "Things may be unclear. What needs more information?",
+    "Sort feelings from facts. What can you verify?"
+  ],
+  [
+    "The Sun",
+    "Enjoy a bright moment. What can you appreciate today?",
+    "Look for small joys. What good thing have you overlooked?"
+  ],
+  [
+    "Judgement",
+    "Reflect and begin again. What lesson will you carry forward?",
+    "Release harsh self-criticism. What would a fair review say?"
+  ],
+  [
+    "The World",
+    "Acknowledge progress. What have you brought together?",
+    "Finish one loose end. What would help you feel complete?"
+  ]
+];
+
+  function startQuickDraw(s, round, time, now = Date.now(), random = Math.random) {
+    if (s.quickDrawReadyAt > now || !round.start(time, random)) return false;
+    s.quickDrawActive = true; s.quickDrawReadyAt = now + HOUR;
+    return true;
+  }
+  function finishQuickDraw(s, round, now = Date.now()) {
+    if (!s.quickDrawActive || round.phase !== 'over') return;
+    s.quickDrawActive = false; s.quickDrawReadyAt = now + HOUR;
+  }
+  function startCylinder(s, random = Math.random) {
+    if (s.cylinder && s.cylinder.phase !== 'over') return;
+    s.cylinder = { loaded: Math.floor(random() * 6) + 1, current: 1, phase: 'active', lookUsed: false, reveal: null, result: '' };
+  }
+  function inspectCylinder(s) {
+    const c = s.cylinder;
+    if (!c || c.phase === 'over' || c.lookUsed) return null;
+    const next = c.phase === 'safe' ? c.current : c.current + 1;
+    if (next > 6) return null;
+    c.lookUsed = true; c.reveal = next;
+    return { chamber: next, loaded: next === c.loaded };
+  }
+  function pullCylinder(s) {
+    const c = s.cylinder;
+    if (!c || c.phase === 'over') return null;
+    if (c.current === c.loaded) { c.phase = 'over'; c.result = 'Loaded chamber. Round over — no points.'; return false; }
+    c.current++; c.phase = 'safe'; c.result = 'Empty chamber. Continue or quit and collect.'; return true;
+  }
+  function quitCylinder(s) {
+    const c = s.cylinder;
+    if (!c || c.phase === 'over') return null;
+    const distance = c.loaded - c.current, reward = distance === 0 ? 100 : distance === 1 ? 50 : 0;
+    c.phase = 'over'; c.result = 'Collected ' + reward + ' points. The loaded chamber was ' + c.loaded + '.';
+    addPoints(s, reward); return reward;
+  }
+  const fishingReward = roll => roll <= 65 ? 10 : roll <= 90 ? 25 : 50;
+  class Fishing {
+    constructor() { this.phase = 'ready'; this.result = ''; }
+    start(now, random = Math.random) {
+      if (['waiting','bite'].includes(this.phase)) return false;
+      this.phase = 'waiting'; this.result = ''; this.waitUntil = now + 2500 + Math.floor(random() * 3501); return true;
+    }
+    tick(now) {
+      if (this.phase === 'waiting' && now >= this.waitUntil) { this.phase = 'bite'; this.biteAt = now; }
+      else if (this.phase === 'bite' && now - this.biteAt >= 1500) { this.phase = 'over'; this.result = 'Too slow! The fish got away.'; }
+    }
+    reel(s, now, random = Math.random) {
+      if (!['waiting','bite'].includes(this.phase)) return null;
+      const won = this.phase === 'bite' && now - this.biteAt >= 0 && now - this.biteAt < 1500;
+      const reward = won ? fishingReward(Math.floor(random() * 100) + 1) : 0;
+      this.result = this.phase === 'waiting' ? 'Too early! You scared the fish away.' : won ? 'Caught a ' + (reward === 50 ? 'golden fish' : reward === 25 ? 'big fish' : 'small fish') + '! +' + reward + ' points.' : 'Too slow! The fish got away.';
+      this.phase = 'over'; if (reward) addPoints(s, reward); return reward;
+    }
+    cancel() { if (['waiting','bite'].includes(this.phase)) { this.phase = 'over'; this.result = 'Cast cancelled. Try again when ready.'; } }
+  }
+  const coinFlip = (random = Math.random) => Math.floor(random() * 2) + 1;
+  function dailyWord(date = new Date()) {
+    const year = date.getFullYear(), month = date.getMonth(), day = date.getDate(), y = year - 1;
+    const before = [0,31,59,90,120,151,181,212,243,273,304,334];
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const ordinal = 365*y + Math.floor(y/4) - Math.floor(y/100) + Math.floor(y/400) + before[month] + day + (leap && month > 1 ? 1 : 0);
+    const [word, meaning, example] = dailyWords[ordinal % dailyWords.length]; return {word,meaning,example};
+  }
+  function drawTarot(random = Math.random) {
+    const [name,upright,reversed] = tarotCards[Math.floor(random() * tarotCards.length)], flipped = random() >= .5;
+    return {name,reversed:flipped,prompt:flipped ? reversed : upright};
+  }
+
   class Snake {
     constructor(saved, random = Math.random) {
       this.random = random;
@@ -232,5 +577,5 @@
     }
     save() { return { body: this.body, dir: this.dir, apple: this.apple, score: this.score, over: this.over }; }
   }
-  return { HOUR, MINUTE, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, quickDrawReward, QuickDraw, Snake };
+  return { HOUR, MINUTE, HUNGER_INTERVAL, startQuickDraw, finishQuickDraw, startCylinder, inspectCylinder, pullCylinder, quitCylinder, Fishing, fishingReward, coinFlip, dailyWord, drawTarot, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, quickDrawReward, QuickDraw, Snake };
 });

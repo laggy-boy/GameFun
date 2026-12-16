@@ -81,6 +81,7 @@ final class MusicLibrary {
         int index = prefs.getInt("trackIndex", 0);
         JSONObject status = new JSONObject();
         status.put("playing", MusicService.playing);
+        status.put("paused", prefs.getBoolean("musicPaused", false));
         status.put("index", index);
         status.put("title", index >= 0 && index < all.size() ? all.get(index).title : "");
         status.put("volume", prefs.getInt("volume", 70));

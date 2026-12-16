@@ -103,7 +103,7 @@ public class MusicService extends Service {
                 if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error("Another app is using audio. Try playing again."); return; }
                 prepared = true;
                 if (resume && index == requested) p.seekTo(prefs.getInt("musicPosition", 0));
-                updateVolume(); p.start(); playing = true;
+                updateVolume(); p.start(); playing = true; prefs.edit().putBoolean("musicPaused", false).apply();
                 session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, p.getCurrentPosition(), 1f)
                     .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS).build());
                 showNotification();
@@ -119,10 +119,11 @@ public class MusicService extends Service {
         }
     }
     private void error(String message) {
-        prefs.edit().putString("musicError", message).apply();
+        prefs.edit().putString("musicError", message).putBoolean("musicPaused",false).apply();
         playing = false; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf();
     }
     private void pauseAndStop() {
+        prefs.edit().putBoolean("musicPaused", true).apply();
         if (player != null && prepared) {
             try { prefs.edit().putInt("musicPosition", player.getCurrentPosition()).apply(); player.pause(); }
             catch (IllegalStateException ignored) { }

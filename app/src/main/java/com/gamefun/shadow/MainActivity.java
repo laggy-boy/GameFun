@@ -27,6 +27,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private LocalAi localAi;
     private SharedPreferences prefs;
     private boolean foreground;
     private static final String ORIGIN = "https://app.gamefun.local/";
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
                 return insets;
             });
         } else container.setFitsSystemWindows(true);
+        localAi = new LocalAi((id,payload) -> runOnUiThread(() -> { if(web!=null) web.evaluateJavascript("window.NativeAIReply && window.NativeAIReply("+JSONObject.quote(id)+","+JSONObject.quote(payload)+")",null); }));
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(18, 21, 28));
         WebSettings settings = web.getSettings();
@@ -92,6 +94,9 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.NativeMessage && window.NativeMessage(" + JSONObject.quote(value) + ")", null);
     }
     public class Bridge {
+        @JavascriptInterface public void ollamaModels(String endpoint,String id) { localAi.models(endpoint,id); }
+        @JavascriptInterface public void ollamaChat(String endpoint,String model,String messages,String id) { localAi.chat(endpoint,model,messages,id); }
+        @JavascriptInterface public void cancelOllama() { localAi.cancel(); }
         @JavascriptInterface public String clockTime() {
             String pattern = android.text.format.DateFormat.is24HourFormat(MainActivity.this) ? "HH:mm:ss" : "hh:mm:ss a";
             return android.text.format.DateFormat.format(pattern, System.currentTimeMillis()).toString();
@@ -143,7 +148,7 @@ public class MainActivity extends Activity {
                 MusicService.playing = false;
                 stopService(new Intent(MainActivity.this, MusicService.class));
                 int next = TrackCatalog.nextVisibleIndex(tracks, current + 1, 1, library.hiddenKeys());
-                prefs.edit().putInt("musicPosition", 0).putInt("trackIndex", Math.max(0, next)).apply();
+                prefs.edit().putBoolean("musicPaused",false).putInt("musicPosition", 0).putInt("trackIndex", Math.max(0, next)).apply();
             }
             return true;
         }
@@ -161,7 +166,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (action.equals("stop")) {
-                    prefs.edit().putInt("musicPosition", 0).apply();
+                    prefs.edit().putBoolean("musicPaused",false).putInt("musicPosition", 0).apply();
                     stopService(new Intent(MainActivity.this, MusicService.class)); return;
                 }
                 Intent intent = new Intent(MainActivity.this, MusicService.class).setAction(action).putExtra("index", value);
@@ -208,6 +213,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         foreground = false;
+        if (localAi != null) localAi.cancel();
         if (web != null) web.evaluateJavascript("window.GameFunLifecycle && window.GameFunLifecycle(false)", ignored -> {
             if (!foreground && web != null) { web.onPause(); web.pauseTimers(); }
         });
@@ -230,6 +236,7 @@ public class MainActivity extends Activity {
         });
     }
     @Override protected void onDestroy() {
+        if (localAi != null) localAi.close();
         if (web != null) { web.removeJavascriptInterface("Android"); web.destroy(); web = null; }
         super.onDestroy();
     }

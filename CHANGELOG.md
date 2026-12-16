@@ -1,3 +1,9 @@
+# Shadow the Cat 4.0.3
+
+- Port the supplied v4.0.3 C++ source: eight-hour hunger, one-hour Quick Draw cooldown, Home music title, five new arcade activities, and local Ollama chat.
+- Preserve existing hunger countdowns, pet possessions, music imports, Quick Draw cooldowns, and unfinished Cylinder rounds across reopening.
+- Paginate the arcade for compact screens and add local HTTP/chat and gameplay regressions.
+
 # Shadow the Cat 4.0.2
 
 - Rename the app to Shadow the Cat while keeping the Android upgrade identity.

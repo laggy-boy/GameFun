@@ -1,11 +1,12 @@
-# Shadow the Cat 4.0.2
+# Shadow the Cat 4.0.3
 
-- **New app tutorial:** four short steps explain care, hunger, sleep, tax, arcade games, AFK, tasks, music, and reminders. Shown once, with Back/Next/Skip and replay from settings.
-- **Care-reminder arrow:** a clear arrow points directly to the reminder switch in App info and settings. The setting persists after reopening.
-- **New name:** GameFun is now **Shadow the Cat**, including the launcher, header, app information, and music notification.
-- **New arcade game — Quick Draw:** wait for FIRE!, then tap Draw before Shadow. Random wait: 2–5 seconds. Shadow’s reaction window: 350–3000 ms, in 50 ms steps. Early taps and ties lose. Winning reaction times up to 1/1.5/2 seconds earn 100/50/25 points; slower wins earn 10.
-- Quick Draw saves your fastest winning reaction, awards each duel only once, and cancels when you leave, open settings, or background the app. The terminal design, corrected Snake arrows, hidden music, AFK session behavior, and existing saves remain.
+- **Five new arcade activities:** Coin Flip, Cylinder Roulette, Fishing, Word of the Day, and Tarot Reading. Eleven activities are reachable through two compact arcade pages.
+- **Eight-hour hunger cycle:** hunger now rises by 50 every 8 hours. Existing countdowns are retained on upgrade; subsequent increases and new lives use the new interval. Waking from the active sleep grace period still grants one rescue hour.
+- **Quick Draw cooldown:** every played or abandoned duel has a persistent one-hour cooldown. Merely opening the game does not use it.
+- **Home music label:** see the playing or paused song without opening Music; tap its title to open the player.
+- **Chat with Shadow:** optional local Ollama chat with server address entry, installed-model selection, conversation history for the current visit, errors, and cancellation. Use your computer’s private LAN address while on the same network. The APK does not bundle an AI model; Ollama and a model must already run on your chosen server.
+- Cylinder rounds retain their loaded chamber and used look after reopening. Fishing rejects early/late reels and pays each catch once. Chat replies are displayed as text and cannot alter game state.
 
-Install **Shadow-the-Cat-v4.0.2.apk** over the existing GameFun/Shadow installation **without uninstalling** to retain progress and imported music. The Android package and signing identity are unchanged. The GitHub repository remains laggy-boy/GameFun.
+Install **Shadow-the-Cat-v4.0.3.apk** over the existing installation **without uninstalling** to retain progress and imported music. Package identity and signing key are unchanged. The app now requests network permission for optional local AI; the pet and arcade remain usable offline.
 
-Verified with 29 game-engine tests, 31 mobile UI tests, 21 native catalog checks, Android release lint, and APK manifest/signing/checksum verification. Browser touch checks use a simulated Android bridge; physical-device installation and notification delivery still need a phone check.
+Verified with 36 game-engine tests, 40 mobile UI tests, 21 native music checks, 30 local Ollama transport checks, Android build/lint, and APK identity/signature/checksum verification. Real-device installation, notifications, and Android-to-Ollama inference still need a phone check.

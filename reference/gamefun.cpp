@@ -11,11 +11,13 @@
 #include <algorithm>
 #include <objbase.h>
 #include <oleauto.h>
+#include <winhttp.h>
 
 using namespace std;
 
 void petSleep(unsigned long duration);
 int petGetch();
+void showMenuSong();
 
 
 int food;
@@ -71,7 +73,7 @@ char chose;
 string tasks[10];
 int taskCount = 0;
 
-const int HUNGER_INTERVAL = 60 * 60; // Default: one hour.
+const int HUNGER_INTERVAL = 8 * 60 * 60; // Default: eight hours.
 int hungerInterval = HUNGER_INTERVAL;
 const int foodBonusHours[3] = {0, 1, 2};
 
@@ -91,7 +93,7 @@ void toggleSleep(time_t now)
         // Ordinary sleep keeps the countdown and any food bonus intact.
         // Waking from the 150-hunger grace period gives one hour to feed.
         if (wakingFromGrace) {
-            hungerInterval = HUNGER_INTERVAL;
+            hungerInterval = 60 * 60; // Preserve the one-hour rescue window.
             lastHunger = now;
         }
         lastQuote = now;
@@ -288,6 +290,7 @@ void screen()
 
 
     showTaxCountdown();
+    showMenuSong();
 
     showTasks();
 
@@ -299,6 +302,7 @@ void screen()
     cout << "[S] Cat food shop" << endl;
     cout << "[M] Minigames" << endl;
     cout << "[U] Music player" << endl;
+    cout << "[C] Chat with Shadow (local AI)" << endl;
     cout << "[A] Add task" << endl;
     cout << "[D] Delete task" << endl;
     }
@@ -323,6 +327,21 @@ int musicIndex = -1;
 bool musicPlaying = false;
 bool musicPaused = false;
 string musicMessage = "Press P to play.";
+
+string menuSongLabel()
+{
+    if (!musicPlaying || musicIndex < 0 || musicIndex >= int(musicTracks.size())) return "";
+    string title = musicTracks[musicIndex];
+    string::size_type dot = title.find_last_of('.');
+    if (dot != string::npos) title.erase(dot);
+    return "[" + title + (musicPaused ? " - Paused]" : "]");
+}
+
+void showMenuSong()
+{
+    string label = menuSongLabel();
+    if (!label.empty()) cout << "Currently playing: " << label << "\n\n";
+}
 
 IDispatch* musicEngine = NULL;
 bool musicComStarted = false;
@@ -979,9 +998,36 @@ bool quickDrawWins(unsigned long elapsedMs, unsigned long limitMs)
     return elapsedMs < limitMs;
 }
 
+const int QUICK_DRAW_COOLDOWN = 60 * 60;
+time_t quickDrawReadyAt = 0;
+
+int quickDrawCooldownRemaining(time_t now)
+{
+    return quickDrawReadyAt > now ? int(quickDrawReadyAt - now) : 0;
+}
+
+void finishQuickDraw(time_t started, bool roundStarted)
+{
+    // A played or abandoned duel starts the cooldown. Merely opening it does not.
+    if (roundStarted) quickDrawReadyAt = time(0) + QUICK_DRAW_COOLDOWN;
+    finishPetMenu(started);
+}
+
 void quickDrawGame()
 {
     time_t started = time(0);
+    bool roundStarted = false;
+    int cooldown = quickDrawCooldownRemaining(started);
+    if (cooldown > 0) {
+        system("cls");
+        cout << "========== SHADOW'S QUICK DRAW ==========\n\n";
+        cout << "Not ready! Next duel in " << cooldown / 3600 << "h "
+             << (cooldown % 3600) / 60 << "m " << cooldown % 60 << "s.\n\n";
+        cout << "Press any key to return.";
+        petGetch();
+        finishQuickDraw(started, roundStarted);
+        return;
+    }
     // Random reaction windows from 350 to 3000 ms in 50 ms steps.
     unsigned long limitMs = 350 + (rand() % 54) * 50;
     system("cls");
@@ -992,11 +1038,12 @@ void quickDrawGame()
     cout << "Win reward depends on YOUR reaction time:\n";
     cout << "Up to 1.00s: 100 | Up to 1.50s: 50 | Up to 2.00s: 25 | Slower: 10\n\n";
     cout << "Wait for FIRE!, then press SPACE before Shadow!\n";
-    cout << "Shooting early loses.\n";
+    cout << "Shooting early loses. One-hour cooldown after each duel.\n";
     cout << "Pet timer paused | [B] Back\n\n";
     cout << "Press any key to get ready..." << flush;
     char ready = petGetch();
-    if (ready == 'b' || ready == 'B') { finishPetMenu(started); return; }
+    if (ready == 'b' || ready == 'B') { finishQuickDraw(started, roundStarted); return; }
+    roundStarted = true;
     while (_kbhit()) _getch();
     cout << "\n\nShadow reaches for his hat... WAIT...\n" << flush;
     unsigned long delay = 2000 + rand() % 3001;
@@ -1005,7 +1052,7 @@ void quickDrawGame()
     while (DWORD(GetTickCount() - waitingStarted) < delay) {
         if (_kbhit()) {
             char key = _getch();
-            if (key == 'b' || key == 'B') { finishPetMenu(started); return; }
+            if (key == 'b' || key == 'B') { finishQuickDraw(started, roundStarted); return; }
             if (key == ' ') { early = true; break; }
         }
         petSleep(5);
@@ -1013,7 +1060,7 @@ void quickDrawGame()
     // Inputs buffered before the cue still count as early shots.
     while (!early && _kbhit()) {
         char key = _getch();
-        if (key == 'b' || key == 'B') { finishPetMenu(started); return; }
+        if (key == 'b' || key == 'B') { finishQuickDraw(started, roundStarted); return; }
         if (key == ' ') early = true;
     }
     if (early) cout << "\nFOUL! You fired before the signal. No points.\n";
@@ -1026,7 +1073,7 @@ void quickDrawGame()
             if (_kbhit()) {
                 DWORD pressedAt = GetTickCount();
                 char key = _getch();
-                if (key == 'b' || key == 'B') { finishPetMenu(started); return; }
+                if (key == 'b' || key == 'B') { finishQuickDraw(started, roundStarted); return; }
                 if (key == ' ') {
                     elapsed = DWORD(pressedAt - fireStarted);
                     shot = true;
@@ -1051,6 +1098,428 @@ void quickDrawGame()
     while (_kbhit()) _getch();
     cout << "Press any key to return." << flush;
     petGetch();
+    finishQuickDraw(started, roundStarted);
+}
+
+int coinFlipResult()
+{
+    return rand() % 2 + 1;
+}
+
+void coinFlipGame()
+{
+    time_t started = time(0);
+    while (true) {
+        system("cls");
+        cout << "========== COIN FLIP ==========\n\n";
+        cout << "Ask a yes/no question! 1 = YES, 2 = NO.\n\n";
+        cout << "[F] Flip coin\n\n[B] Back\n";
+        char key = petGetch();
+        if (key == 'b' || key == 'B') break;
+        if (key != 'f' && key != 'F') continue;
+        const char* frames[4] = {"( YES )", "  ||  ", "( NO  )", "  |   "};
+        for (int frame = 0; frame < 16; ++frame) {
+            system("cls");
+            cout << "========== COIN FLIP ==========\n\n";
+            cout << "Flipping...\n\n       " << frames[frame % 4] << "\n" << flush;
+            petSleep(70 + frame * 12);
+        }
+        int result = coinFlipResult();
+        system("cls");
+        cout << "========== COIN FLIP ==========\n\n";
+        cout << "       ( " << (result == 1 ? "YES" : "NO") << " )\n\n";
+        cout << "Result: " << result << " = " << (result == 1 ? "YES!" : "NO!") << "\n\n";
+        cout << "Press any key to continue." << flush;
+        petGetch();
+    }
+    finishPetMenu(started);
+}
+
+void drawCylinder(int chamber)
+{
+    HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    cout << flush;
+    if (!GetConsoleScreenBufferInfo(console, &info)) return;
+    COORD saved = info.dwCursorPosition;
+    int left = info.srWindow.Right - 23;
+    if (left < 0) left = 0;
+    int top = saved.Y;
+    if (top + 10 >= info.dwSize.Y) return;
+    const char* outline[] = {
+        "      .---------.     ",
+        "    /             \\   ",
+        "   /               \\  ",
+        "  |                 | ",
+        "  |                 | ",
+        "  |       (O)       | ",
+        "  |                 | ",
+        "   \\               /  ",
+        "    \\             /   ",
+        "      '---------'     "
+    };
+    for (int i = 0; i < 10; ++i) {
+        COORD pos;
+        pos.X = static_cast<SHORT>(left);
+        pos.Y = static_cast<SHORT>(top + i);
+        SetConsoleCursorPosition(console, pos);
+        cout << outline[i] << flush;
+    }
+    int x[6] = {9,15,15,9,3,3};
+    int y[6] = {1,3,6,8,6,3};
+    for (int i = 0; i < 6; ++i) {
+        COORD pos;
+        pos.X = static_cast<SHORT>(left + x[i] - 1);
+        pos.Y = static_cast<SHORT>(top + y[i]);
+        SetConsoleCursorPosition(console, pos);
+        SetConsoleTextAttribute(console, i + 1 == chamber
+            ? FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY
+            : info.wAttributes);
+        cout << (i + 1 == chamber ? ">(" : " (") << i + 1 << ")" << flush;
+    }
+    SetConsoleTextAttribute(console, info.wAttributes);
+    // Place text beneath the drawing so narrow consoles do not overlap it.
+    COORD below = saved;
+    below.Y = static_cast<SHORT>(top + 10);
+    SetConsoleCursorPosition(console, below);
+}
+
+// Keyboard waits keep the music engine and the tax timer running.
+bool cylinderEnterOrBack()
+{
+    while (true) {
+        int key = petGetch();
+        if (key == 'b' || key == 'B') return false;
+        if (key == '\r' || key == '\n') return true;
+    }
+}
+
+int peekCylinder(bool &lookUsed, int currentChamber)
+{
+    if (lookUsed) return 0;
+    if (currentChamber >= 6) return -1;
+    lookUsed = true;
+    return currentChamber + 1;
+}
+
+bool cylinderRoundInput(bool &lookUsed, int loadedChamber, int currentChamber)
+{
+    while (true) {
+        int key = petGetch();
+        if (key == 'b' || key == 'B') return false;
+        if (key == '\r' || key == '\n') return true;
+        if (key == 'l' || key == 'L') {
+            int revealed = peekCylinder(lookUsed, currentChamber);
+            if (revealed > 0)
+                cout << "\nNext chamber (" << revealed << "): "
+                     << (revealed == loadedChamber ? "LOADED" : "EMPTY") << "\n";
+            else if (revealed == -1)
+                cout << "\nThere is no next chamber after chamber 6.\n";
+            else
+                cout << "\nYou already used your one look this round!\n";
+            cout << "[ENTER] Continue | [B] Quit & collect\n" << flush;
+        }
+    }
+}
+
+bool cylinderLoaded(int chamber, int loadedChamber)
+{
+    return chamber == loadedChamber;
+}
+
+int cylinderQuitReward(int nextChamber, int loadedChamber)
+{
+    int distance = loadedChamber - nextChamber;
+    if (distance == 0) return 100;
+    if (distance == 1) return 50;
+    return 0;
+}
+
+void collectCylinderReward(int nextChamber, int loadedChamber)
+{
+    int reward = cylinderQuitReward(nextChamber, loadedChamber);
+    awardGamePoints(reward);
+    cout << "\nYou quit before chamber " << nextChamber << ".\n";
+    cout << "The loaded chamber was " << loadedChamber << ".\n";
+    cout << "Collected: " << reward << " points!\n";
+    cout << "Shop points: " << points << "\n\n";
+    cout << "Press ENTER to return..." << flush;
+    cylinderEnterOrBack();
+}
+
+void cylinderGame()
+{
+    time_t started = time(0);
+    // One roll for the entire round. Never reroll after a click.
+    const int loadedChamber = rand() % 6 + 1;
+    bool lookUsed = false;
+    for (int chamber = 1; chamber <= 6; ++chamber) {
+        system("cls");
+        cout << "========== CYLINDER ROULETTE ==========\n\n";
+        cout << "Pet timer paused | [B] Quit & collect\n\n";
+        cout << "Quit with the loaded chamber next: 100 points.\n";
+        cout << "Two pulls away: 50 points. Farther away: 0.\n\n";
+        cout << "[L] Inspect next chamber | " << (lookUsed ? "Used" : "1 use available") << "\n\n";
+        drawCylinder(chamber);
+        cout << "\nCURRENT CHAMBER: " << chamber << "\n\n";
+        cout << "Press ENTER to pull the trigger..." << flush;
+        if (!cylinderRoundInput(lookUsed, loadedChamber, chamber)) {
+            collectCylinderReward(chamber, loadedChamber);
+            finishPetMenu(started);
+            return;
+        }
+        cout << "\nPulling the trigger..." << flush;
+        petSleep(2000);
+        if (cylinderLoaded(chamber, loadedChamber)) {
+            cout << "\nBANG! Game over. No points this round.\n";
+            break;
+        }
+        cout << "\n*click* You survived!\n\n";
+        cout << "Next chamber: " << chamber + 1 << "\n";
+        cout << "Press ENTER to continue, L to look, or B to quit & collect..." << flush;
+        if (!cylinderRoundInput(lookUsed, loadedChamber, chamber)) {
+            collectCylinderReward(chamber + 1, loadedChamber);
+            finishPetMenu(started);
+            return;
+        }
+    }
+    cout << "\nPress ENTER to return to minigames..." << flush;
+    cylinderEnterOrBack();
+    finishPetMenu(started);
+}
+
+const unsigned long FISHING_HOOK_MS = 1500;
+
+int fishingReward(int roll)
+{
+    if (roll <= 65) return 10;
+    if (roll <= 90) return 25;
+    return 50;
+}
+
+bool fishingHooked(unsigned long elapsedMs)
+{
+    return elapsedMs < FISHING_HOOK_MS;
+}
+
+void drawFishingPond(int frame)
+{
+    cout << "       /\\_/\\       |\n";
+    cout << "      ( o.o )------|\n";
+    cout << "       > ^ <       |\n";
+    cout << "      ____         |\n";
+    cout << "__________\\________o________\n";
+    cout << (frame % 2 ? " ~  ~   ~  (   )  ~   ~  ~\n" : "  ~   ~  ~ ( o )   ~  ~   \n");
+}
+
+void fishingGame()
+{
+    time_t started = time(0);
+    while (true) {
+        system("cls");
+        cout << "========== FISHING WITH SHADOW ==========\n\n";
+        drawFishingPond(0);
+        cout << "\nShop points: " << points << "\n\n";
+        cout << "[F] Cast your line\n\n[B] Back\n\n";
+        cout << "Wait for BITE!, then press SPACE within 1.50 seconds.\n";
+        cout << "Reel early and the fish escapes!\n";
+        cout << "Small fish: 10 | Big fish: 25 | Golden fish: 50 points\n";
+        cout << "Pet timer paused\n";
+        char key = petGetch();
+        if (key == 'b' || key == 'B') break;
+        if (key != 'f' && key != 'F') continue;
+        unsigned long waitMs = 2500 + rand() % 3501;
+        DWORD castAt = GetTickCount();
+        DWORD lastFrame = castAt - 300;
+        int frame = 0;
+        bool early = false;
+        while (DWORD(GetTickCount() - castAt) < waitMs) {
+            if (_kbhit()) {
+                int input = _getch();
+                if (input == 'b' || input == 'B') { finishPetMenu(started); return; }
+                if (input == ' ') { early = true; break; }
+            }
+            DWORD now = GetTickCount();
+            if (DWORD(now - lastFrame) >= 300) {
+                system("cls");
+                cout << "========== FISHING WITH SHADOW ==========\n\n";
+                drawFishingPond(frame++);
+                cout << "\nWaiting for a bite... [B] Back\n" << flush;
+                lastFrame = now;
+            }
+            petSleep(10);
+        }
+        // A press queued before BITE is an early reel, not a catch.
+        while (!early && _kbhit()) {
+            int input = _getch();
+            if (input == 'b' || input == 'B') { finishPetMenu(started); return; }
+            if (input == ' ') early = true;
+        }
+        if (early) cout << "\nToo early! You scared the fish away.\n";
+        else {
+            cout << "\n*** BITE! Press SPACE! ***\n" << flush;
+            DWORD biteAt = GetTickCount();
+            bool caught = false;
+            while (DWORD(GetTickCount() - biteAt) < FISHING_HOOK_MS) {
+                if (_kbhit()) {
+                    DWORD pressedAt = GetTickCount();
+                    int input = _getch();
+                    if (input == 'b' || input == 'B') { finishPetMenu(started); return; }
+                    if (input == ' ') {
+                        caught = fishingHooked(DWORD(pressedAt - biteAt));
+                        break;
+                    }
+                }
+                petSleep(10);
+            }
+            if (caught) {
+                int reward = fishingReward(rand() % 100 + 1);
+                const char* fish = reward == 10 ? "small fish" : reward == 25 ? "big fish" : "GOLDEN FISH";
+                awardGamePoints(reward);
+                cout << "\nYou caught a " << fish << "! +" << reward << " points!\n";
+                cout << "Cat: \"Nice catch, owner!\"\n";
+            }
+            else cout << "\nToo slow! The fish got away.\n";
+        }
+        cout << "\nShop points: " << points << "\n";
+        petSleep(500);
+        while (_kbhit()) _getch();
+        cout << "Press any key to continue." << flush;
+        petGetch();
+    }
+    finishPetMenu(started);
+}
+
+struct DailyWord {
+    const char* word;
+    const char* meaning;
+    const char* example;
+};
+
+const DailyWord dailyWords[] = {
+    {"Serendipity", "Finding something good by chance.", "Finding my favorite song in an old playlist was serendipity."},
+    {"Resilient", "Able to recover after difficulty.", "The resilient seedling grew after the storm."},
+    {"Curious", "Eager to learn or discover.", "Shadow was curious about the moving coin."},
+    {"Tranquil", "Calm and peaceful.", "The lake was tranquil at sunrise."},
+    {"Persevere", "Keep trying despite difficulty.", "I will persevere until my program works."},
+    {"Vivid", "Bright, clear, or easy to imagine.", "I have a vivid memory of that childhood game."},
+    {"Empathy", "Understanding another person's feelings.", "She listened with empathy when her friend felt sad."},
+    {"Whimsical", "Playful and unusual in an imaginative way.", "A cat running an arcade is a whimsical idea."},
+    {"Diligent", "Working carefully and steadily.", "The diligent student checked each calculation."},
+    {"Solace", "Comfort during sadness or difficulty.", "He found solace in quiet music."},
+    {"Adapt", "Change to suit a new situation.", "We adapt the menu to fit the screen."},
+    {"Glimmer", "A faint or unsteady light.", "A glimmer appeared across the water."},
+    {"Candid", "Honest and direct.", "She gave a candid answer about her progress."},
+    {"Ingenious", "Clever and inventive.", "His ingenious solution used only three buttons."},
+    {"Nostalgia", "Affectionate longing for the past.", "The old game filled me with nostalgia."},
+    {"Tenacious", "Determined and unwilling to give up.", "The tenacious player tried the level again."},
+    {"Nuance", "A small but meaningful difference.", "The melody changed with a subtle nuance."},
+    {"Gratitude", "A feeling of thankfulness.", "I expressed gratitude for my friend's help."},
+    {"Lucid", "Clear and easy to understand.", "The teacher gave a lucid explanation."},
+    {"Ponder", "Think carefully about something.", "I paused to ponder the next move."},
+    {"Radiant", "Shining brightly or showing happiness.", "Her radiant smile lit up the room."},
+    {"Humble", "Modest about your importance or achievements.", "He stayed humble after winning the tournament."},
+    {"Intrepid", "Brave when facing something difficult.", "The intrepid explorer entered the cave."},
+    {"Savor", "Enjoy something slowly and fully.", "I took a moment to savor my tea."},
+    {"Coherent", "Clear, logical, and connected.", "We arranged the ideas into a coherent story."},
+    {"Ethereal", "Delicate and seeming almost otherworldly.", "The piano had an ethereal sound."},
+    {"Resourceful", "Good at finding ways to solve problems.", "The resourceful builder reused spare parts."},
+    {"Kindle", "Start a fire or awaken a feeling.", "The project helped kindle my interest in coding."},
+    {"Linger", "Stay longer than expected.", "The last guitar note seemed to linger."},
+    {"Meticulous", "Very careful about small details.", "She was meticulous when editing the photograph."},
+    {"Aspire", "Hope and work toward achieving something.", "I aspire to create my own game."}
+};
+
+int dailyWordIndex(int year, int month, int day)
+{
+    const int beforeMonth[12] = {0,31,59,90,120,151,181,212,243,273,304,334};
+    long previousYear = year - 1;
+    long ordinal = 365 * previousYear + previousYear / 4 - previousYear / 100
+                 + previousYear / 400 + beforeMonth[month - 1] + day;
+    bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    if (leap && month > 2) ++ordinal;
+    return int(ordinal % (sizeof(dailyWords) / sizeof(dailyWords[0])));
+}
+
+void wordOfDayGame()
+{
+    time_t started = time(0);
+    time_t now = started;
+    tm* local = localtime(&now);
+    system("cls");
+    cout << "========== WORD OF THE DAY ==========\n\n";
+    if (local != NULL) {
+        int index = dailyWordIndex(local->tm_year + 1900, local->tm_mon + 1, local->tm_mday);
+        char dateText[32];
+        if (strftime(dateText, sizeof(dateText), "%B %d, %Y", local) > 0)
+            cout << dateText << "\n\n";
+        cout << "[" << dailyWords[index].word << "]\n\n";
+        cout << "Meaning: " << dailyWords[index].meaning << "\n\n";
+        cout << "Example: " << dailyWords[index].example << "\n\n";
+        cout << "A new word each local calendar day.\n\n";
+    }
+    else cout << "Could not read the system date.\n\n";
+    cout << "Press any key to return." << flush;
+    petGetch();
+    finishPetMenu(started);
+}
+
+struct TarotCard {
+    const char* name;
+    const char* upright;
+    const char* reversed;
+};
+
+const TarotCard tarotCards[22] = {
+    {"The Fool", "A fresh start. What small adventure could you try?", "Pause before a leap. What detail needs checking?"},
+    {"The Magician", "Use your skills. What can you make with what you have?", "Refocus your effort. Which tool are you overlooking?"},
+    {"The High Priestess", "Listen quietly. What feeling deserves your attention?", "Seek clarity. Which assumption could you question?"},
+    {"The Empress", "Nurture something. What could grow with a little care?", "Make room for rest. Where have you been overextending?"},
+    {"The Emperor", "Create structure. What simple routine would help?", "Loosen a rigid rule. Where would flexibility help?"},
+    {"The Hierophant", "Learn from experience. Whose guidance could help?", "Think independently. Which tradition could you reconsider?"},
+    {"The Lovers", "Choose by your values. What matters most to you?", "Check alignment. Are your choices matching your values?"},
+    {"The Chariot", "Move with purpose. What is your next clear step?", "Slow down and steer. Are you pulling in two directions?"},
+    {"Strength", "Try gentle courage. Where can patience beat force?", "Be kind to yourself. What would rebuild your confidence?"},
+    {"The Hermit", "Take quiet time. What becomes clear when you pause?", "Reconnect. Who could you reach out to today?"},
+    {"Wheel of Fortune", "Change is part of life. What can you adapt to?", "Focus on your choices. What is within your control?"},
+    {"Justice", "Look fairly at the facts. What would be an honest choice?", "Check for bias. Whose perspective have you missed?"},
+    {"The Hanged Man", "Try another viewpoint. What could waiting teach you?", "Notice what is stuck. Is there one step you can take?"},
+    {"Death", "An ending can mean transition. What are you ready to let go?", "Change can be uncomfortable. What small shift feels possible?"},
+    {"Temperance", "Find a balanced pace. What needs a little moderation?", "Rebalance your day. Where are you doing too much?"},
+    {"The Devil", "Notice a limiting habit. What choice could give you freedom?", "Practice letting go. What unhelpful pattern can you interrupt?"},
+    {"The Tower", "Question shaky foundations. What needs honest rebuilding?", "Address a small issue. What change have you been postponing?"},
+    {"The Star", "Make room for hope. What small thing inspires you?", "Renew your energy. What helps you feel encouraged?"},
+    {"The Moon", "Things may be unclear. What needs more information?", "Sort feelings from facts. What can you verify?"},
+    {"The Sun", "Enjoy a bright moment. What can you appreciate today?", "Look for small joys. What good thing have you overlooked?"},
+    {"Judgement", "Reflect and begin again. What lesson will you carry forward?", "Release harsh self-criticism. What would a fair review say?"},
+    {"The World", "Acknowledge progress. What have you brought together?", "Finish one loose end. What would help you feel complete?"}
+};
+
+void tarotReadingGame()
+{
+    time_t started = time(0);
+    while (true) {
+        system("cls");
+        cout << "========== SHADOW'S TAROT READING ==========\n\n";
+        cout << "A playful prompt for reflection, not a prediction.\n\n";
+        cout << "[D] Draw one card\n\n[B] Back\n";
+        char key = petGetch();
+        if (key == 'b' || key == 'B') break;
+        if (key != 'd' && key != 'D') continue;
+        for (int frame = 0; frame < 8; ++frame) {
+            cout << "\rShuffling " << (frame % 2 ? "[ ? ]  [ ? ]" : "  [ ? ][ ? ]") << flush;
+            petSleep(150);
+        }
+        const TarotCard &card = tarotCards[rand() % 22];
+        bool reversed = rand() % 2 != 0;
+        system("cls");
+        cout << "========== YOUR CARD ==========\n\n";
+        cout << "[" << card.name << "]\n\n";
+        cout << (reversed ? "Reversed" : "Upright") << "\n\n";
+        cout << (reversed ? card.reversed : card.upright) << "\n\n";
+        cout << "Press any key to continue." << flush;
+        petGetch();
+    }
     finishPetMenu(started);
 }
 
@@ -1061,23 +1530,37 @@ void minigameMenu()
         system("cls");
         cout << "========== MINIGAMES ==========\n";
         cout << "Shop points: " << points << "\n\n";
-        cout << "[1] Snake - 10 points per apple\n\n";
-        cout << "[2] AFK mode - 10 points every 1 minute\n\n";
-        cout << "[3] Guess the Number - up to 20 points\n\n";
-        cout << "[4] Rock Paper Scissors - win 50 points\n\n";
-        cout << "[5] Casino\n\n";
-        cout << "[6] Quick Draw - random speed, 10-100 points\n\n";
+        cout << "[W] Word of the Day\n\n";
+        cout << "[1] Guess the Number - up to 20 points\n\n";
+        cout << "[2] Rock Paper Scissors - win 50 points\n\n";
+        cout << "[T] Tarot Card Reading\n\n";
+        cout << "[3] AFK mode - 10 points every 1 minute\n\n";
+        cout << "[4] Quick Draw - 10-100 points | ";
+        int cooldown = quickDrawCooldownRemaining(time(0));
+        if (cooldown == 0) cout << "Ready\n\n";
+        else cout << "Ready in " << cooldown / 3600 << "h "
+                  << (cooldown % 3600) / 60 << "m " << cooldown % 60 << "s\n\n";
+        cout << "[5] Coin Flip - Yes / No\n\n";
+        cout << "[6] Cylinder Roulette\n\n";
+        cout << "[7] Snake - 10 points per apple\n\n";
+        cout << "[8] Casino\n\n";
+        cout << "[9] Fishing - catch fish for 10-50 points\n\n";
         cout << "[B] Back to Shadow\n";
         char key = petGetch();
         if (key == 'b' || key == 'B') break;
         // Pause only the time spent in this menu, not child menus twice.
         finishPetMenu(started);
-        if (key == '1') minigame();
-        else if (key == '2') afkMode();
-        else if (key == '3') guessNumberGame();
-        else if (key == '4') rockPaperScissorsGame();
-        else if (key == '5') casino();
-        else if (key == '6') quickDrawGame();
+        if (key == '1') guessNumberGame();
+        else if (key == '2') rockPaperScissorsGame();
+        else if (key == '3') afkMode();
+        else if (key == '4') quickDrawGame();
+        else if (key == '5') coinFlipGame();
+        else if (key == '6') cylinderGame();
+        else if (key == '7') minigame();
+        else if (key == '8') casino();
+        else if (key == '9') fishingGame();
+        else if (key == 'w' || key == 'W') wordOfDayGame();
+        else if (key == 't' || key == 'T') tarotReadingGame();
         if (petDeathPending) return;
         started = time(0);
     }
@@ -1264,8 +1747,326 @@ void deleteTask()
     petSleep(1200);
 }
 
+// Small bounded JSON reader for Ollama responses (C++98, no extra downloads).
+struct OllamaJson {
+    char type;
+    string text;
+    vector<OllamaJson> items;
+    vector<string> keys;
+    OllamaJson() : type('n') {}
+    const OllamaJson* get(const string &key) const {
+        for (size_t i=0;i<keys.size();++i) if(keys[i]==key) return &items[i];
+        return NULL;
+    }
+};
+
+class OllamaJsonReader {
+    const string &source;
+    size_t pos;
+    void whitespace() { while(pos<source.size() && (source[pos]==' ' || source[pos]=='\n' || source[pos]=='\r' || source[pos]=='\t')) ++pos; }
+    bool take(char c) { whitespace(); if(pos<source.size() && source[pos]==c) { ++pos; return true; } return false; }
+    bool hex4(unsigned long &value) {
+        value=0;
+        for(int i=0;i<4;++i) {
+            if(pos>=source.size()) return false;
+            char c=source[pos++]; int digit=c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;
+            if(digit<0) return false;
+            value=value*16+digit;
+        }
+        return true;
+    }
+    void utf8(string &out,unsigned long c) {
+        if(c<128) out+=char(c);
+        else if(c<2048) { out+=char(192|(c>>6)); out+=char(128|(c&63)); }
+        else if(c<65536) { out+=char(224|(c>>12)); out+=char(128|((c>>6)&63)); out+=char(128|(c&63)); }
+        else { out+=char(240|(c>>18)); out+=char(128|((c>>12)&63)); out+=char(128|((c>>6)&63)); out+=char(128|(c&63)); }
+    }
+    bool quoted(string &out) {
+        if(!take('"')) return false;
+        out.clear();
+        while(pos<source.size()) {
+            unsigned char c=source[pos++];
+            if(c=='"') return true;
+            if(c<32) return false;
+            if(c!='\\') { out+=char(c); continue; }
+            if(pos>=source.size()) return false;
+            c=source[pos++];
+            if(c=='"'||c=='\\'||c=='/') out+=char(c);
+            else if(c=='n') out+='\n'; else if(c=='r') out+='\r'; else if(c=='t') out+='\t';
+            else if(c=='b') out+='\b'; else if(c=='f') out+='\f';
+            else if(c=='u') {
+                unsigned long code;
+                if(!hex4(code)) return false;
+                if(code>=0xD800 && code<=0xDBFF) {
+                    if(pos+2>source.size() || source[pos++]!='\\' || source[pos++]!='u') return false;
+                    unsigned long low;
+                    if(!hex4(low) || low<0xDC00 || low>0xDFFF) return false;
+                    code=0x10000+(code-0xD800)*1024+low-0xDC00;
+                }
+                else if(code>=0xDC00 && code<=0xDFFF) return false;
+                utf8(out,code);
+            }
+            else return false;
+        }
+        return false;
+    }
+    bool value(OllamaJson &out,int depth) {
+        if(depth>48) return false;
+        whitespace(); if(pos>=source.size()) return false;
+        char c=source[pos];
+        if(c=='"') { out.type='s'; return quoted(out.text); }
+        if(c=='{' || c=='[') {
+            ++pos; out.type=c;
+            char close=c=='{'?'}':']';
+            if(take(close)) return true;
+            do {
+                string key;
+                if(c=='{' && (!quoted(key) || !take(':'))) return false;
+                OllamaJson child;
+                if(!value(child,depth+1)) return false;
+                if(c=='{') out.keys.push_back(key);
+                out.items.push_back(child);
+                if(take(close)) return true;
+            } while(take(','));
+            return false;
+        }
+        const char* literals[3]={"true","false","null"};
+        for(int i=0;i<3;++i) {
+            size_t length=string(literals[i]).size();
+            if(source.compare(pos,length,literals[i])==0) { pos+=length; out.type='l'; out.text=literals[i]; return true; }
+        }
+        size_t start=pos;
+        if(source[pos]=='-') ++pos;
+        if(pos>=source.size()) return false;
+        if(source[pos]=='0') ++pos;
+        else {
+            if(source[pos]<'1'||source[pos]>'9') return false;
+            while(pos<source.size() && source[pos]>='0' && source[pos]<='9') ++pos;
+        }
+        if(pos<source.size() && source[pos]=='.') {
+            ++pos; size_t digits=pos;
+            while(pos<source.size() && source[pos]>='0' && source[pos]<='9') ++pos;
+            if(pos==digits) return false;
+        }
+        if(pos<source.size() && (source[pos]=='e'||source[pos]=='E')) {
+            ++pos;
+            if(pos<source.size() && (source[pos]=='+'||source[pos]=='-')) ++pos;
+            size_t digits=pos;
+            while(pos<source.size() && source[pos]>='0' && source[pos]<='9') ++pos;
+            if(pos==digits) return false;
+        }
+        out.type='d'; out.text=source.substr(start,pos-start); return true;
+    }
+public:
+    OllamaJsonReader(const string &input) : source(input),pos(0) {}
+    bool parse(OllamaJson &out) { if(!value(out,0)) return false; whitespace(); return pos==source.size(); }
+};
+
+string ollamaJsonQuote(const string &input)
+{
+    const char* hex="0123456789abcdef";
+    string out="\"";
+    for(size_t i=0;i<input.size();++i) {
+        unsigned char c=input[i];
+        if(c=='"'||c=='\\') { out+='\\'; out+=char(c); }
+        else if(c<32) { out+="\\u00"; out+=hex[c>>4]; out+=hex[c&15]; }
+        else out+=char(c);
+    }
+    return out+'"';
+}
+
+// Remove terminal control characters from model output and model names.
+string ollamaDisplayText(const string &input)
+{
+    string out;
+    for(size_t i=0;i<input.size();++i) {
+        unsigned char c=input[i];
+        if(c>=32 || c=='\n' || c=='\t') out+=char(c);
+    }
+    return out;
+}
+
+struct OllamaRequest {
+    wstring route;
+    string body, response, error;
+    DWORD status;
+    OllamaRequest() : status(0) {}
+};
+
+DWORD WINAPI ollamaHttpWorker(LPVOID parameter)
+{
+    OllamaRequest &job=*static_cast<OllamaRequest*>(parameter);
+    HINTERNET session=WinHttpOpen(L"Termigotchi/1.0",WINHTTP_ACCESS_TYPE_NO_PROXY,NULL,NULL,0);
+    HINTERNET connection=NULL,request=NULL;
+    if(session) {
+        WinHttpSetTimeouts(session,5000,5000,30000,120000);
+        connection=WinHttpConnect(session,L"127.0.0.1",11434,0);
+    }
+    if(connection) request=WinHttpOpenRequest(connection,job.body.empty()?L"GET":L"POST",job.route.c_str(),NULL,NULL,NULL,0);
+    bool ok=false;
+    if(request) {
+        LPVOID data=job.body.empty()?NULL:static_cast<LPVOID>(&job.body[0]);
+        ok=WinHttpSendRequest(request,L"Content-Type: application/json\r\n",DWORD(-1),data,DWORD(job.body.size()),DWORD(job.body.size()),0)!=0;
+        if(ok) ok=WinHttpReceiveResponse(request,NULL)!=0;
+        if(ok) {
+            DWORD size=sizeof(job.status);
+            ok=WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,NULL,&job.status,&size,NULL)!=0;
+        }
+        while(ok) {
+            char buffer[4096]; DWORD received=0;
+            if(!WinHttpReadData(request,buffer,sizeof(buffer),&received)) { ok=false; break; }
+            if(received==0) break;
+            if(job.response.size()+received>2*1024*1024) {
+                job.error="Ollama response exceeded the 2 MB limit."; ok=false; break;
+            }
+            job.response.append(buffer,received);
+        }
+    }
+    if(!ok && job.error.empty()) {
+        ostringstream message;
+        message << "Cannot reach Ollama or request timed out (Windows error " << GetLastError()
+                << "). Open Ollama, or run ollama serve, then refresh.";
+        job.error=message.str();
+    }
+    if(request) WinHttpCloseHandle(request);
+    if(connection) WinHttpCloseHandle(connection);
+    if(session) WinHttpCloseHandle(session);
+    return 0;
+}
+
+bool ollamaRequest(const wchar_t* route,const string &body,OllamaJson &result,string &error)
+{
+    OllamaRequest job; job.route=route; job.body=body;
+    HANDLE worker=CreateThread(NULL,0,ollamaHttpWorker,&job,0,NULL);
+    if(!worker) { error="Could not start the Ollama request."; return false; }
+    // Keep music and taxes alive while the local model loads or generates text.
+    while(WaitForSingleObject(worker,0)==WAIT_TIMEOUT) petSleep(30);
+    CloseHandle(worker);
+    if(!job.error.empty()) { error=job.error; return false; }
+    if(!OllamaJsonReader(job.response).parse(result)) { error="Ollama returned an invalid JSON response."; return false; }
+    const OllamaJson* apiError=result.get("error");
+    if(apiError && apiError->type=='s') { error=ollamaDisplayText(apiError->text); return false; }
+    if(job.status!=200) {
+        ostringstream message; message << "Ollama returned HTTP " << job.status << ".";
+        error=message.str(); return false;
+    }
+    return true;
+}
+
+string selectedOllamaModel;
+vector<string> installedOllamaModels;
+
+string readOllamaLine()
+{
+    string input;
+    while(true) {
+        int key=petGetch();
+        if(key==0 || key==224) { petGetch(); continue; }
+        if(key=='\r'||key=='\n') { cout << "\n"; return input; }
+        if(key==8) {
+            if(!input.empty()) { input.erase(input.size()-1); cout << "\b \b" << flush; }
+        }
+        else if(key>=32 && key<=126 && input.size()<2000) { input+=char(key); cout << char(key) << flush; }
+    }
+}
+
+bool refreshOllamaModels(string &error)
+{
+    OllamaJson root;
+    if(!ollamaRequest(L"/api/tags","",root,error)) return false;
+    const OllamaJson* models=root.get("models");
+    if(!models || models->type!='[') { error="Ollama did not return a model list."; return false; }
+    vector<string> names;
+    for(size_t i=0;i<models->items.size();++i) {
+        const OllamaJson* name=models->items[i].get("name");
+        if(name && name->type=='s' && !name->text.empty()) names.push_back(name->text);
+    }
+    installedOllamaModels=names;
+    if(find(names.begin(),names.end(),selectedOllamaModel)==names.end()) selectedOllamaModel.clear();
+    return true;
+}
+
+void ollamaChat()
+{
+    vector<string> history;
+    system("cls");
+    cout << "========== CHAT WITH SHADOW ==========\n\n";
+    petFace();
+    cout << "\n";
+    cout << "Model: " << ollamaDisplayText(selectedOllamaModel) << "\n";
+    cout << "Type /back to return. Chat memory lasts for this visit.\n";
+    cout << "Pet timer paused. First response may take a while.\n\n";
+    while(true) {
+        cout << "You: " << flush;
+        string prompt=readOllamaLine();
+        if(prompt=="/back") break;
+        if(prompt.empty()) continue;
+        system("cls");
+        cout << "========== CHAT WITH SHADOW ==========\n\n";
+        petFace();
+        cout << "\nModel: " << ollamaDisplayText(selectedOllamaModel) << "\n";
+        cout << "Type /back to return.\n\n";
+        cout << "You: " << prompt << "\n\n";
+        string messages="{\"role\":\"system\",\"content\":\"You are Shadow, a friendly virtual cat inside Termigotchi. Call the user owner. Keep replies short and helpful. You can chat but cannot change game state or run commands.\"}";
+        for(size_t i=0;i<history.size();++i) messages+=","+history[i];
+        string user="{\"role\":\"user\",\"content\":"+ollamaJsonQuote(prompt)+"}";
+        messages+=","+user;
+        string body="{\"model\":"+ollamaJsonQuote(selectedOllamaModel)+",\"messages\":["+messages+"],\"stream\":false,\"options\":{\"num_predict\":256}}";
+        cout << "Shadow is thinking..." << flush;
+        OllamaJson root; string error;
+        if(!ollamaRequest(L"/api/chat",body,root,error)) { cout << "\n" << error << "\n\n"; continue; }
+        const OllamaJson* message=root.get("message");
+        const OllamaJson* content=message?message->get("content"):NULL;
+        if(!content || content->type!='s' || content->text.empty()) {
+            cout << "\nNo text reply. Try a chat-capable model or a shorter question.\n\n";
+            continue;
+        }
+        cout << "\n\nShadow: " << ollamaDisplayText(content->text) << "\n\n";
+        history.push_back(user);
+        history.push_back("{\"role\":\"assistant\",\"content\":"+ollamaJsonQuote(content->text)+"}");
+        if(history.size()>12) history.erase(history.begin(),history.begin()+2);
+    }
+}
+
+void ollamaMenu()
+{
+    time_t started=time(0);
+    string status;
+    cout << "\nLooking for local Ollama models..." << flush;
+    refreshOllamaModels(status);
+    while(true) {
+        system("cls");
+        cout << "========== SHADOW'S LOCAL AI ==========\n\n";
+        petFace();
+        cout << "\n";
+        cout << "Ollama: 127.0.0.1:11434\n\n";
+        cout << "Selected: " << (selectedOllamaModel.empty()?"None":ollamaDisplayText(selectedOllamaModel)) << "\n\n";
+        if(!status.empty()) cout << status << "\n\n";
+        for(size_t i=0;i<installedOllamaModels.size();++i)
+            cout << "[" << i+1 << "] " << ollamaDisplayText(installedOllamaModels[i]) << "\n\n";
+        if(installedOllamaModels.empty()) cout << "No models listed. Try: ollama pull qwen2.5-coder:3b\n\n";
+        cout << "Enter a model number to select it.\n[R] Refresh models\n[T] Talk to Shadow\n[B] Back\n\nChoice: " << flush;
+        string input=readOllamaLine();
+        if(input=="b"||input=="B") break;
+        if(input=="r"||input=="R") { status.clear(); cout << "Refreshing..." << flush; refreshOllamaModels(status); continue; }
+        if(input=="t"||input=="T") {
+            if(selectedOllamaModel.empty()) status="Select a model first.";
+            else { ollamaChat(); status.clear(); }
+            continue;
+        }
+        istringstream choice(input); int number; char extra;
+        if((choice>>number) && !(choice>>extra) && number>=1 && number<=int(installedOllamaModels.size())) {
+            selectedOllamaModel=installedOllamaModels[number-1];
+            status="Model selected. Press T then ENTER to chat.";
+        }
+        else status="Enter a listed model number, R, T, or B.";
+    }
+    finishPetMenu(started);
+}
+
 int main()
 {
+    SetConsoleTitleA("termigotchi");
     srand(time(0));
     collectTax(time(0));
     atexit(shutdownMusic);
@@ -1407,6 +2208,11 @@ int main()
                     screen();
                     break;
 
+                case 'c':
+                case 'C':
+                    ollamaMenu();
+                    screen();
+                    break;
                 case 'u':
                 case 'U':
                     musicPlayer();
