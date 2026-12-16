@@ -256,7 +256,8 @@ test('original terminal Shadow animates while Home omits AFK rewards', async ({ 
   const before = await page.locator('#shadow-terminal').textContent();
   expect(before.split('\n')).toHaveLength(5);
   await page.clock.setFixedTime(new Date(now+2000));
-  await expect(page.locator('#shadow-terminal')).not.toHaveText(before);
+  // Spaces are part of the ASCII tail animation; toHaveText normalizes them.
+  await expect.poll(() => page.locator('#shadow-terminal').textContent()).not.toBe(before);
   await page.getByRole('button',{name:'Sleep time'}).click();
   await expect(page.locator('#shadow-terminal')).toContainText('SLEEPING');
   await page.getByRole('button',{name:'Wake up'}).click();
