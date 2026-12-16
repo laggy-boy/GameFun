@@ -1,14 +1,9 @@
-# Shadow the Cat 4.0.4
-
-- Start the local Ollama server address field empty, with a text prompt to enter your own address.
-- Clear the old automatic localhost value on upgrade while preserving addresses typed by the owner.
-- Reject empty connection attempts before any network request, and retain a deliberately cleared field across reopening.
-
 # Shadow the Cat 4.0.3
 
-- Port the supplied v4.0.3 C++ source: eight-hour hunger, one-hour Quick Draw cooldown, Home music title, five new arcade activities, and local Ollama chat.
-- Preserve existing hunger countdowns, pet possessions, music imports, Quick Draw cooldowns, and unfinished Cylinder rounds across reopening.
-- Paginate the arcade for compact screens and add local HTTP/chat and gameplay regressions.
+- Consolidate the previous 4.0.3 and 4.0.4 releases into the current 4.0.3 release. Android version code 9 permits upgrades from either previous build.
+- Start the local server address empty; clear the prior automatic localhost setting, retain owner-entered addresses, and reject empty connection requests.
+- Include eight-hour hunger, the persistent Quick Draw cooldown, Home music titles, five new arcade activities, and local Ollama chat.
+- Preserve existing progress, music imports, cooldowns, and unfinished Cylinder rounds.
 
 # Shadow the Cat 4.0.2
 
