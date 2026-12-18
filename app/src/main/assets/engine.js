@@ -10,12 +10,15 @@
     { name: 'Tuna', price: 200, power: 50, bonus: HOUR, cooldown: 2 * HOUR },
     { name: 'Fancy feast', price: 300, power: 100, bonus: 2 * HOUR, cooldown: 3 * HOUR }
   ];
+  const BUDGET_LIMIT = 100000000000, BUDGET_ITEMS = 100;
+  const validMoney = n => Number.isSafeInteger(n) && n >= 0 && n <= BUDGET_LIMIT;
+  const emptyBudget = () => ({goal:0,balance:0,items:[]});
   function create(now = Date.now()) {
     return { schema: 1, points: 0, hunger: 0, stock: [2, 0, 0], ready: [0, 0, 0],
       nextHunger: now + HUNGER_INTERVAL, nextTax: now + 2 * HOUR, lastSeen: now,
       sleeping: false, deadline: 0, dead: false, afk: false, afkAt: now,
       tasks: [], completed: 0, best: 0, snake: null, guess: null, rps: null, reminders: false,
-      tutorialDone: false, quickDrawBest: 0, quickDrawReadyAt: 0, quickDrawActive: false, cylinder: null, ollamaEndpoint: '', ollamaEndpointSet: false, ollamaModel: '' };
+      tutorialDone: false, quickDrawBest: 0, quickDrawReadyAt: 0, quickDrawActive: false, cylinder: null, ollamaEndpoint: '', ollamaEndpointSet: false, ollamaModel: '', budget: emptyBudget() };
   }
   function load(raw, now = Date.now()) {
     try {
@@ -40,6 +43,16 @@
       result.ollamaEndpointSet = s.ollamaEndpointSet === true || (savedEndpoint !== '' && savedEndpoint !== 'http://127.0.0.1:11434');
       result.ollamaEndpoint = result.ollamaEndpointSet ? savedEndpoint : '';
       result.ollamaModel = typeof s.ollamaModel === 'string' && s.ollamaModel.length <= 200 ? s.ollamaModel : '';
+      const b = s.budget, ids = new Set();
+      result.budget = emptyBudget();
+      if (b && typeof b === 'object') {
+        result.budget.goal = validMoney(b.goal) ? b.goal : 0;
+        result.budget.balance = validMoney(b.balance) ? b.balance : 0;
+        result.budget.items = (Array.isArray(b.items) ? b.items : []).filter(item => {
+          if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 80 || ids.has(item.id) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 120 || !validMoney(item.price)) return false;
+          ids.add(item.id); return true;
+        }).slice(0,BUDGET_ITEMS).map(item => ({id:item.id,name:item.name.trim(),price:item.price}));
+      }
       const c = s.cylinder;
       if (c && (!['active','safe','over'].includes(c.phase) || !Number.isInteger(c.current) || c.current < 1 || c.current > 6 || !Number.isInteger(c.loaded) || c.loaded < c.current || c.loaded > 6 || typeof c.lookUsed !== 'boolean' || (c.reveal !== null && (!Number.isInteger(c.reveal) || c.reveal < 1 || c.reveal > 6)))) result.cylinder = null;
       const cell = p => p && Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 && p.x < 16 && p.y >= 0 && p.y < 16;
@@ -58,7 +71,7 @@
     } catch { return create(now); }
   }
   function addPoints(s, amount) { s.points = Math.min(LIMIT, s.points + amount); }
-  function advance(s, now = Date.now(), freeze = false) {
+  function advance(s, now = Date.now(), freeze = false, freezeTax = false) {
     // Only visible, interactive menus pause hunger. Offline time always counts.
     const elapsed = Math.max(0, now - s.lastSeen);
     if (now < s.lastSeen) {
@@ -87,12 +100,15 @@
       if (s.deadline && now >= s.deadline) { s.dead = true; diedAt = s.deadline; }
     }
     let lastTax = 0;
-    if (now >= s.nextTax) {
-      const periods = Math.floor((now - s.nextTax) / (2 * HOUR));
+    // Pausing starts at lastSeen; tax already due at entry must still be collected.
+    const taxNow = freezeTax ? Math.min(now, s.lastSeen) : now;
+    if (taxNow >= s.nextTax) {
+      const periods = Math.floor((taxNow - s.nextTax) / (2 * HOUR));
       lastTax = s.nextTax + periods * 2 * HOUR;
       s.nextTax = lastTax + 2 * HOUR;
       s.points = 0;
     }
+    if (freezeTax) s.nextTax += elapsed;
     let reward = 0;
     if (s.afk) {
       s.afkAt = Math.max(s.afkAt, lastTax);
@@ -175,6 +191,42 @@
     if (reward) addPoints(s, reward);
     return { result, reward, over: r.playerScore === 5 || r.shadowScore === 5 };
   }
+
+  function parseBudgetAmount(value, allowNegative = false) {
+    if (typeof value !== 'string' || value.length > 40) return null;
+    const match = /^([+-]?)(\d*)(?:\.(\d{0,2}))?$/.exec(value.trim());
+    if (!match || (!match[2] && !match[3]) || (!allowNegative && match[1] === '-')) return null;
+    const whole = Number(match[2] || '0'), cents = whole * 100 + Number((match[3] || '').padEnd(2,'0'));
+    if (!validMoney(cents)) return null;
+    return match[1] === '-' ? -cents : cents;
+  }
+  function setBudgetGoal(s, value) {
+    const cents = parseBudgetAmount(value);
+    if (cents === null) return 'Enter PHP 0 to 1,000,000,000 with up to 2 decimal places.';
+    s.budget.goal = cents; return null;
+  }
+  function changeSavings(s, value, subtract = false) {
+    const cents = parseBudgetAmount(value);
+    if (cents === null) return 'Enter a positive amount with up to 2 decimal places.';
+    const balance = s.budget.balance + (subtract ? -cents : cents);
+    if (!validMoney(balance)) return 'Savings must stay between PHP 0 and PHP 1,000,000,000.';
+    s.budget.balance = balance; return null;
+  }
+  function addBudgetItem(s, name, value, id = Date.now() + '-' + Math.random().toString(36).slice(2)) {
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) return 'Enter an item name of 1 to 120 characters.';
+    const price = parseBudgetAmount(value);
+    if (price === null) return 'Enter a price from PHP 0 to 1,000,000,000 with up to 2 decimal places.';
+    if (s.budget.items.length >= BUDGET_ITEMS) return 'Your to-buy list has 100 items. Remove one before adding another.';
+    if (typeof id !== 'string' || !id || id.length > 80 || s.budget.items.some(item => item.id === id)) return 'Could not add this item. Please try again.';
+    s.budget.items.push({id,name:name.trim(),price}); return null;
+  }
+  function removeBudgetItem(s, id) {
+    const index = s.budget.items.findIndex(item => item.id === id);
+    if (index < 0) return false;
+    s.budget.items.splice(index,1); return true;
+  }
+  const budgetTotal = s => s.budget.items.reduce((sum,item) => sum + item.price,0);
+
   function quickDrawReward(ms) { return ms <= 1000 ? 100 : ms <= 1500 ? 50 : ms <= 2000 ? 25 : 10; }
   class QuickDraw {
     constructor() { this.phase = 'ready'; this.result = null; }
@@ -580,5 +632,5 @@
     }
     save() { return { body: this.body, dir: this.dir, apple: this.apple, score: this.score, over: this.over }; }
   }
-  return { HOUR, MINUTE, HUNGER_INTERVAL, startQuickDraw, finishQuickDraw, startCylinder, inspectCylinder, pullCylinder, quitCylinder, Fishing, fishingReward, coinFlip, dailyWord, drawTarot, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, quickDrawReward, QuickDraw, Snake };
+  return { HOUR, MINUTE, HUNGER_INTERVAL, BUDGET_LIMIT, BUDGET_ITEMS, parseBudgetAmount, setBudgetGoal, changeSavings, addBudgetItem, removeBudgetItem, budgetTotal, startQuickDraw, finishQuickDraw, startCylinder, inspectCylinder, pullCylinder, quitCylinder, Fishing, fishingReward, coinFlip, dailyWord, drawTarot, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, quickDrawReward, QuickDraw, Snake };
 });

@@ -8,6 +8,7 @@
 #include <sstream>
 #include <limits>
 #include <vector>
+#include <utility>
 #include <algorithm>
 #include <objbase.h>
 #include <oleauto.h>
@@ -25,9 +26,11 @@ int points = 0;
 const int TAX_INTERVAL = 2 * 60 * 60;
 time_t nextTaxAt = 0;
 time_t lastTaxAt = 0;
+bool aiTimersPaused = false;
 
 bool collectTax(time_t now)
 {
+    if (aiTimersPaused) return false;
     if (nextTaxAt == 0) { nextTaxAt = now + TAX_INTERVAL; return false; }
     if (now < nextTaxAt) return false;
     time_t periods = (now - nextTaxAt) / TAX_INTERVAL + 1;
@@ -303,6 +306,7 @@ void screen()
     cout << "[M] Minigames" << endl;
     cout << "[U] Music player" << endl;
     cout << "[C] Chat with Shadow (local AI)" << endl;
+    cout << "[B] Budget app" << endl;
     cout << "[A] Add task" << endl;
     cout << "[D] Delete task" << endl;
     }
@@ -1995,7 +1999,7 @@ void ollamaChat()
     cout << "\n";
     cout << "Model: " << ollamaDisplayText(selectedOllamaModel) << "\n";
     cout << "Type /back to return. Chat memory lasts for this visit.\n";
-    cout << "Pet timer paused. First response may take a while.\n\n";
+    cout << "Hunger and tax timers paused. First response may take a while.\n\n";
     while(true) {
         cout << "You: " << flush;
         string prompt=readOllamaLine();
@@ -2028,9 +2032,35 @@ void ollamaChat()
     }
 }
 
+class AITimerPause
+{
+    time_t started;
+    bool active;
+public:
+    AITimerPause(time_t now = time(0)) : started(now), active(true)
+    {
+        collectTax(now);
+        aiTimersPaused = true;
+    }
+    void resume(time_t now)
+    {
+        if (!active) return;
+        time_t duration = now > started ? now - started : 0;
+        nextTaxAt += duration;
+        lastHunger += duration;
+        lastQuote += duration;
+        aiTimersPaused = false;
+        active = false;
+    }
+    ~AITimerPause() { resume(time(0)); }
+private:
+    AITimerPause(const AITimerPause&);
+    AITimerPause& operator=(const AITimerPause&);
+};
+
 void ollamaMenu()
 {
-    time_t started=time(0);
+    AITimerPause pauseTimers;
     string status;
     cout << "\nLooking for local Ollama models..." << flush;
     refreshOllamaModels(status);
@@ -2038,7 +2068,7 @@ void ollamaMenu()
         system("cls");
         cout << "========== SHADOW'S LOCAL AI ==========\n\n";
         petFace();
-        cout << "\n";
+        cout << "\nHunger and tax timers paused.\n\n";
         cout << "Ollama: 127.0.0.1:11434\n\n";
         cout << "Selected: " << (selectedOllamaModel.empty()?"None":ollamaDisplayText(selectedOllamaModel)) << "\n\n";
         if(!status.empty()) cout << status << "\n\n";
@@ -2060,6 +2090,171 @@ void ollamaMenu()
             status="Model selected. Press T then ENTER to chat.";
         }
         else status="Enter a listed model number, R, T, or B.";
+    }
+}
+
+struct BudgetState {
+    double goal;
+    double balance;
+    vector<pair<string, double> > items;
+    BudgetState() : goal(0.0), balance(0.0) {}
+};
+BudgetState budgetState;
+
+bool parseBudgetAmount(const string &line, bool allowNegative, double &amount)
+{
+    istringstream input(line);
+    char extra;
+    double parsed;
+    if (!(input >> parsed) || (input >> extra)) return false;
+    double lower = allowNegative ? -1000000000.0 : 0.0;
+    if (!(parsed >= lower && parsed <= 1000000000.0)) return false;
+    amount = parsed;
+    return true;
+}
+
+bool applyBudgetChange(BudgetState &state, double amount)
+{
+    if (!(amount >= -1000000000.0 && amount <= 1000000000.0)) return false;
+    double updated = state.balance + amount;
+    if (!(updated >= 0.0 && updated <= 1000000000.0)) return false;
+    state.balance = updated;
+    return true;
+}
+
+bool readBudgetAmount(const string &prompt, bool allowNegative, double &amount)
+{
+    while (true) {
+        cout << prompt << flush;
+        string input = readOllamaLine();
+        if (input == "b" || input == "B") return false;
+        if (parseBudgetAmount(input, allowNegative, amount)) return true;
+        cout << (allowNegative ? "Enter a number from -1,000,000,000 to 1,000,000,000.\n"
+                               : "Enter a number from 0 to 1,000,000,000.\n");
+        cout << "Or type B to cancel.\n\n";
+    }
+}
+
+void budgetPause()
+{
+    cout << "\nPress ENTER to continue..." << flush;
+    while (true) {
+        int key = petGetch();
+        if (key == '\r' || key == '\n') break;
+    }
+}
+
+void displayBudgetList()
+{
+    double total = 0.0;
+    cout << "---------- TO BUY ----------\n\n";
+    if (budgetState.items.empty()) cout << "Your list is empty.\n\n";
+    for (size_t i = 0; i < budgetState.items.size(); ++i) {
+        cout << i + 1 << ". " << budgetState.items[i].first
+             << " - PHP " << budgetState.items[i].second << "\n\n";
+        total += budgetState.items[i].second;
+    }
+    cout << "----------------------------\n";
+    cout << "Total cost: PHP " << total << "\n";
+}
+
+class BudgetDisplayGuard
+{
+    ios::fmtflags flags;
+    streamsize precision;
+public:
+    BudgetDisplayGuard() : flags(cout.flags()), precision(cout.precision())
+    {
+        cout << fixed << setprecision(2);
+    }
+    ~BudgetDisplayGuard() { cout.flags(flags); cout.precision(precision); }
+};
+
+void budgetApp()
+{
+    time_t started = time(0);
+    BudgetDisplayGuard formatting;
+    while (true) {
+        system("cls");
+        double missing = budgetState.goal - budgetState.balance;
+        if (missing < 0.0) missing = 0.0;
+        cout << "========== BUDGET APP ==========\n\n";
+        cout << "Goal balance:  PHP " << budgetState.goal << "\n";
+        cout << "Total balance: PHP " << budgetState.balance << "\n";
+        cout << "Missing:       PHP " << missing << "\n\n";
+        displayBudgetList();
+        cout << "\n1. Set goal balance\n\n";
+        cout << "2. Add or subtract savings\n\n";
+        cout << "3. View 'to buy' list and total\n\n";
+        cout << "4. Add item to list\n\n";
+        cout << "5. Remove item from list\n\n";
+        cout << "6. Back to Shadow\n\n";
+        cout << "Saved for this running session only.\n";
+        cout << "Enter choice: " << flush;
+        string line = readOllamaLine();
+        istringstream input(line);
+        int choice = 0; char extra;
+        if (!(input >> choice) || (input >> extra)) choice = 0;
+        if (choice == 6) break;
+        system("cls");
+        switch (choice) {
+            case 1: {
+                double goal;
+                if (readBudgetAmount("Savings goal (B to cancel): PHP ", false, goal)) {
+                    budgetState.goal = goal;
+                    cout << "Goal updated!\n";
+                }
+                break;
+            }
+            case 2: {
+                cout << "Current savings: PHP " << budgetState.balance << "\n\n";
+                double amount;
+                if (readBudgetAmount("Amount (+ add, - subtract; B cancels): PHP ", true, amount)) {
+                    if (applyBudgetChange(budgetState, amount))
+                        cout << "Savings updated! Balance: PHP " << budgetState.balance << "\n";
+                    else cout << "Balance must stay between PHP 0 and PHP 1,000,000,000.\n";
+                }
+                break;
+            }
+            case 3:
+                displayBudgetList();
+                break;
+            case 4: {
+                cout << "Item name: " << flush;
+                string name = readOllamaLine();
+                if (name.find_first_not_of(" \t\r\n") == string::npos) {
+                    cout << "Item name cannot be empty.\n";
+                    break;
+                }
+                double price;
+                if (readBudgetAmount("Item price (B to cancel): PHP ", false, price)) {
+                    budgetState.items.push_back(make_pair(name, price));
+                    cout << "Item added!\n";
+                }
+                break;
+            }
+            case 5: {
+                if (budgetState.items.empty()) { cout << "Nothing to remove.\n"; break; }
+                displayBudgetList();
+                cout << "\nItem number to remove (0 cancels): " << flush;
+                string selection = readOllamaLine();
+                istringstream numberInput(selection);
+                int number; char trailing;
+                if (!(numberInput >> number) || (numberInput >> trailing))
+                    cout << "Invalid item number.\n";
+                else if (number == 0) cout << "Removal cancelled.\n";
+                else if (number < 1 || size_t(number) > budgetState.items.size())
+                    cout << "That item number does not exist.\n";
+                else {
+                    cout << "Removed: " << budgetState.items[number - 1].first << "\n";
+                    budgetState.items.erase(budgetState.items.begin() + number - 1);
+                }
+                break;
+            }
+            default:
+                cout << "Choose a number from 1 to 6.\n";
+        }
+        budgetPause();
     }
     finishPetMenu(started);
 }
@@ -2208,6 +2403,11 @@ int main()
                     screen();
                     break;
 
+                case 'b':
+                case 'B':
+                    budgetApp();
+                    screen();
+                    break;
                 case 'c':
                 case 'C':
                     ollamaMenu();

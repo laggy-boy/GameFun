@@ -1,12 +1,13 @@
 # Shadow the Cat
 
-Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.3**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.4**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
 - Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, within the same compact mobile layout.
-- A compact Home with a centered menu with a Chat with Shadow entry, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
+- A compact Home with a centered menu with Chat with Shadow and Budget entries, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
 - Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
 - Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, points-only Roulette, Quick Draw reaction duels, Coin Flip, Cylinder Roulette, Fishing, Word of the Day, and Tarot. The eleven activities use two compact arcade pages.
 - A ten-item task list with completion tracking.
+- Budget: a PHP savings goal, balance, missing amount, and a to-buy list with exact totals and item removal. Saved locally across restarts and kept separate from shop points.
 - Home displays the next task only while one exists, with no completed count or empty placeholder. Snake uses Up above Left/Down/Right; every arrow maps to its displayed direction.
 - Device MP3 scanning, recursive scans of selected folders, file imports with no 50-track cap, and search across your entire music library.
 - Hide/unhide music files without changing or deleting them. Hidden choices persist across restarts and scans; playback skips hidden tracks. Volume controls, looping, background playback, and media notification controls.
@@ -17,7 +18,7 @@ Previously GameFun. A virtual pet, a little arcade, and a companion for your eve
 
 ## Install or upgrade
 
-Install `release/Shadow-the-Cat-v4.0.3.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.3 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/Shadow-the-Cat-v4.0.4.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.4 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
 
 ## Chat with Shadow
 
@@ -26,6 +27,8 @@ The local server address starts empty. Type your own address before choosing Con
 Install Ollama and download a chat-capable local model on your computer. Connect the phone and computer to the same local network. In the app, open **Chat with Shadow**, expand **Ollama connection**, enter the computer’s private IP and Ollama port (for example, `http://192.168.1.10:11434`), then choose **Connect / refresh** and select a model. Ollama must listen on that local address and the computer’s firewall must allow the phone to reach the port. A phone’s `127.0.0.1` refers to that phone, not the computer; the Android emulator can use `10.0.2.2` to reach its host.
 
 The app uses [Ollama’s model-list API](https://docs.ollama.com/api/tags) and [chat API](https://docs.ollama.com/api/chat). See [Ollama’s local-network setup](https://docs.ollama.com/faq#how-can-i-expose-ollama-on-my-network) for server binding. The APK contains the client, not an embedded model. Use a downloaded local model for offline inference; your configured server controls model execution.
+
+While the chat screen is visible, hunger and tax countdowns pause, including during model loading and replies. Leaving chat resumes them; background time still counts. Food cooldowns and Quick Draw cooldowns continue normally. Any tax already due is processed before the chat pause begins.
 
 Only loopback and private IPv4 addresses are accepted. Connections are made natively, never through a remotely navigable WebView. Requests are cancellable, have a 2 MB response limit and a two-minute timeout, and redirects are blocked. The WebView’s `connect-src 'none'` policy stays in place. Chat messages go to the server you explicitly select. Conversation history lasts only for the current chat visit and is cleared when you leave; only the address and selected model are saved. Shadow’s AI can return text and cannot modify points, tasks, files, or pet state.
 
@@ -74,6 +77,12 @@ npm run preview
 
 The browser preview is at `http://127.0.0.1:4173`. Native music scanning, permissions, and background audio require Android. To use an installed browser for Playwright, set `GAMEFUN_BROWSER` to its executable path. Native catalog tests need JDK 17; the test script finds the local bootstrap JDK automatically.
 
+## Budget
+
+Open **Budget** from Home to set a PHP goal, add savings, subtract savings, and maintain a to-buy list. The Missing amount is the goal minus savings, floored at zero. Removing a list item does not deduct savings. The to-buy total is independent of your savings goal and game shop points.
+
+Amounts allow up to two decimal places, entered without commas, and are stored as integer centavos to avoid rounding drift. Individual amounts, the goal, and the savings balance are limited to PHP 1,000,000,000; savings cannot go negative. The list supports 100 items, with names up to 120 characters, and scrolls within its own panel. Budget state saves on this device and is not part of the Ollama chat history. Hunger pauses while Budget is visible; the tax countdown continues and never resets your budget.
+
 ## Game rules
 
 On upgrade, the current hunger countdown is preserved. Subsequent hunger increases and new lives use the eight-hour interval. Waking from an active 150-hunger grace period still gives exactly one rescue hour.
@@ -89,7 +98,7 @@ The tutorial appears if it has not already been completed or skipped; it can be 
 
 Cylinder Roulette fixes one loaded chamber for the round and permits one look. Quitting with the loaded chamber next pays 100 points, two pulls away pays 50, and farther away pays 0. A loaded pull loses the round. The round and used look survive reopening. Fishing waits 2.5–6 seconds for BITE! and requires a reel strictly before 1.5 seconds; catches pay 10/25/50 points with the source’s 65/25/10 distribution. Early or late reels pay nothing. Coin Flip returns Yes/No; Word of the Day follows the local calendar through the supplied 31-word list; Tarot draws from 22 cards with upright/reversed reflection prompts. These last three activities do not alter points.
 
-Hunger pauses in the visible tutorial, arcade, shop, feeding, music, and chat screens unless AFK is enabled. Background time always counts. Premium food extends only the next hunger interval. Food cannot be wasted when Shadow is already full. Tasks remain usable during sleep.
+Hunger pauses in the visible tutorial, arcade, shop, feeding, music, and Budget screens unless AFK is enabled. Background time always counts. Premium food extends only the next hunger interval. Food cannot be wasted when Shadow is already full. Tasks remain usable during sleep.
 
 Android can delay care notifications. Force-stop stops reminders and playback until the app reopens; saved timestamps still recover simulation progress. Uninstalling or clearing app data removes saved progress. Pet simulation needs no continuously polling background service.
 

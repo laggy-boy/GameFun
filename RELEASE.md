@@ -1,13 +1,13 @@
-# Release Shadow the Cat 4.0.3 on GitHub
+# Release Shadow the Cat 4.0.4 on GitHub
 
-The Android package is `com.gamefun.shadow`, version name `4.0.3`, version code `9`, minimum Android 8.0/API 26, target API 36. Keep the same package ID and existing signing key so version 1, 2, and 3 users can upgrade without uninstalling or losing data.
+The Android package is `com.gamefun.shadow`, version name `4.0.4`, version code `10`, minimum Android 8.0/API 26, target API 36. Keep the same package ID and existing signing key so existing users can upgrade without uninstalling or losing data.
 
 ## Local APK
 
 1. Build with `./scripts/build.ps1 -Release`.
-2. Install `release/Shadow-the-Cat-v4.0.3.apk` on a physical Android device and follow [the device checklist](#device-checklist).
+2. Install `release/Shadow-the-Cat-v4.0.4.apk` on a physical Android device and follow [the device checklist](#device-checklist).
 3. Push the reviewed source to `laggy-boy/GameFun`. All generated tools, build outputs, and private signing files are excluded by `.gitignore`.
-4. Create a GitHub release tagged `v4.0.3`, title it **Shadow the Cat 4.0.3**, and attach `Shadow-the-Cat-v4.0.3.apk` and `Shadow-the-Cat-v4.0.3.apk.sha256`. Use `RELEASE_NOTES.md` as the release description.
+4. Create a GitHub release tagged `v4.0.4`, title it **Shadow the Cat 4.0.4**, and attach `Shadow-the-Cat-v4.0.4.apk` and `Shadow-the-Cat-v4.0.4.apk.sha256`. Use `RELEASE_NOTES.md` as the release description.
 
 The APK is signed with a locally generated, dedicated release key, not Android’s debug key. **Privately back up `.signing/gamefun-release.jks` and `signing.properties` together.** The password is generated randomly and stored in that ignored properties file. Losing the key prevents compatible updates. Do not upload either file, or a zip of this entire working folder, to GitHub.
 
@@ -22,7 +22,7 @@ Configure these repository Actions secrets before running the signed release wor
 - `ANDROID_KEY_ALIAS`: `gamefun` for the generated key.
 - `ANDROID_KEY_PASSWORD`: `keyPassword` from `signing.properties`.
 
-The included `release.yml` is started explicitly from GitHub Actions using Run workflow, with tag v4.0.3. It runs tests, builds and verifies a signed APK, and publishes the release. It does not rerun on a tag created while publishing a locally built release. For local publication, scripts/github-release.ps1 -Publish uploads the signed APK, source archive, and checksums using Git Credential Manager. It refuses to overwrite an existing release or publish uncommitted/unpushed changes.
+The included `release.yml` is started explicitly from GitHub Actions using Run workflow, with tag v4.0.4. It runs tests, builds and verifies a signed APK, and publishes the release. It does not rerun on a tag created while publishing a locally built release. For local publication, scripts/github-release.ps1 -Publish uploads the signed APK, source archive, and checksums using Git Credential Manager. It refuses to overwrite an existing release or publish uncommitted/unpushed changes.
 
 For an existing key, create an ignored `signing.properties`:
 
@@ -39,6 +39,8 @@ CI can instead provide `GAMEFUN_KEYSTORE` (absolute key path), `GAMEFUN_STORE_PA
 
 - Install the signed APK; verify all four tabs, food purchases, tasks, Snake touch controls, Guess the Number, Rock Paper Scissors, AFK, and Lucky slots.
 - On a fresh install and an upgrade from the old automatic localhost setting, confirm the local server field is empty. Empty Connect must show a prompt without making a request. Type an address, reopen, and confirm it is retained. Clear it, reopen, and confirm it stays empty.
+- In Budget, set a goal, add and subtract decimal amounts, add/remove items, and confirm totals, persistence, and independence from shop points. Test invalid amounts, insufficient savings, reopening, and a long internal list.
+- While chat is visible, confirm hunger/tax stay paused while disconnected, loading models, waiting for a reply, and typing. Leave chat to resume; background the app and verify elapsed time counts on return.
 - Test both arcade pages and all eleven activities on a small phone. Verify Fishing early/late/winning reels, one fixed Cylinder roll and look after reopening, and no duplicated collection.
 - Play or abandon Quick Draw, reopen, and verify its one-hour cooldown. Confirm the current hunger countdown survives upgrading and future increases use eight hours; test the one-hour grace rescue.
 - Connect Chat with Shadow to a local Ollama server. Test model loading, sending, errors, cancellation, backgrounding, and returning to a fresh chat. Games must remain usable without a server.
@@ -57,7 +59,7 @@ CI can instead provide `GAMEFUN_KEYSTORE` (absolute key path), `GAMEFUN_STORE_PA
 - Switch Android’s 12/24-hour clock setting and verify Home follows the actual local clock. Confirm Home has no AFK rewards card and Shadow uses its original terminal poses.
 - Scan a library with more than 50 MP3s, including an SD card if present; search for and play a track near the end. Repeat the scan and check for duplicates.
 - Choose a folder with MP3s nested several levels deep. Reopen the app and rescan. Deny audio permission and verify folder scanning and individual import still work.
-- Install this republished 4.0.3 over previous 1.x–4.0.4 installations without uninstalling and verify the pet, food, tasks, points, Snake board, and existing music imports remain.
+- Install the signed 4.0.4 over earlier releases without uninstalling and verify the pet, food, tasks, points, Snake board, and existing music imports remain.
 - Grant care notifications, leave the app, and check a reminder. Deny permission and verify the rest of the app still works.
 - Rotate, try a small screen and increased font size, reboot, and reopen. Confirm progress is retained.
 - Test a future signed upgrade with an increased version code. Never substitute a new signing key for an existing release.

@@ -5,7 +5,7 @@
   const icon = (name, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const escape = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const read = () => { try { return native ? Android.loadState() : localStorage.getItem('gamefun-v1'); } catch { return ''; } };
-  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat'].includes(state.page) ? state.page : 'pet';
+  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget'].includes(state.page) ? state.page : 'pet';
   let visible = !document.hidden, snake = new E.Snake(state.snake), running = false, modal = '', lastSave = 0, lastStep = 0;
   let toastTimeout, casinoResult = '', music = { tracks: [], playing: false, index: 0, volume: 70, revision: -1 };
   let musicQuery = '', musicScroll = 0, filteredTracks = [];
@@ -35,11 +35,12 @@
     } catch { toast('Progress could not be saved. Free up some device storage.'); }
   }
   function frozen() {
-    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'guess', 'rps', 'casino', 'music', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat'].includes(page) || ['feed', 'tutorial'].includes(modal));
+    if (visible && page === 'chat' && !state.afk) return true;
+    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'guess', 'rps', 'casino', 'music', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget'].includes(page) || ['feed', 'tutorial'].includes(modal));
   }
   function advance(freeze = frozen()) {
     const before = state.dead;
-    const result = E.advance(state, Date.now(), freeze);
+    const result = E.advance(state, Date.now(), freeze, visible && page === 'chat' && !state.afk);
     if (!before && state.dead) { running = false; toast('Shadow needs a fresh start. Your items and tasks are safe.'); }
     return result;
   }
@@ -96,6 +97,7 @@
         <button class="menu-button" data-page="tasks">${icon('check')}<span>Tasks</span></button>
         <button class="menu-button" data-page="music">${icon('music')}<span>Music</span></button>
         <button class="menu-button chat-entry" data-page="chat"><span aria-hidden="true">◌</span><span>Chat with Shadow</span></button>
+        <button class="menu-button budget-entry" data-page="budget" aria-label="Open budget app">${icon('wallet')}<span>Budget</span></button>
       </nav>
     </section>`;
   }
@@ -149,7 +151,7 @@
   }
   function chatPage() {
     const connected = chat.models.includes(chat.model);
-    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Chat with Shadow','Ollama')}<details class="chat-setup" ${chat.models.length ? '' : 'open'}><summary>Ollama connection</summary><label class="small" for="ai-endpoint">LOCAL SERVER ADDRESS</label><div class="form-row"><input type="text" id="ai-endpoint" placeholder="Enter your local server address" value="${escape(chat.endpoint)}" maxlength="200" aria-label="Ollama server address" autocapitalize="none" spellcheck="false" ${chat.busy ? 'disabled' : ''}><button class="btn compact" data-action="ai-connect" ${chat.busy ? 'disabled' : ''}>Connect / refresh</button></div><p class="small">Enter your own Ollama server address. Use the same Wi-Fi as your computer. Connect / refresh starts the connection.</p></details><div class="chat-model"><label class="small" for="ai-model">MODEL</label><select id="ai-model" aria-label="Ollama model" ${chat.busy || !chat.models.length ? 'disabled' : ''}><option value="">Select a model</option>${chat.models.map(m=>`<option value="${escape(m)}" ${m === chat.model ? 'selected' : ''}>${escape(m)}</option>`).join('')}</select><button class="text-button" data-action="ai-clear">Clear chat</button></div><div class="chat-log" role="log" aria-label="Conversation with Shadow" aria-live="polite">${chat.messages.length ? chat.messages.map(m=>`<div class="chat-bubble ${m.role}"><b>${m.role === 'user' ? 'YOU' : 'SHADOW'}</b><p>${escape(m.content)}</p></div>`).join('') : '<p class="chat-empty">Connect to your local Ollama server, choose a model, and say hello. Conversation memory lasts for this visit.</p>'}</div><div class="chat-status"><span id="ai-status" role="status">${escape(chat.error || (chat.busy ? chat.kind === 'models' ? 'Looking for models…' : 'Shadow is thinking…' : connected ? 'Ready · messages go to your configured server.' : 'Not connected. Open Ollama connection to begin.'))}</span>${chat.busy ? '<button data-action="ai-cancel">Cancel</button>' : ''}</div><form id="chat-form" class="form-row"><input type="text" id="chat-input" aria-label="Message to Shadow" placeholder="Say something to Shadow…" maxlength="2000" value="${escape(chat.draft)}" autocomplete="off" ${chat.busy ? 'disabled' : ''}><button class="btn primary" type="submit" ${chat.busy || !connected ? 'disabled' : ''}>Send</button></form>`;
+    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Chat with Shadow','Ollama')}<div class="chat-timers" aria-label="Hunger and tax paused while chat is open"><span>Hunger <b id="chat-hunger-clock"></b></span><span>Tax <b id="chat-tax-clock"></b></span><small>Paused while open</small></div><details class="chat-setup" ${chat.models.length ? '' : 'open'}><summary>Ollama connection</summary><label class="small" for="ai-endpoint">LOCAL SERVER ADDRESS</label><div class="form-row"><input type="text" id="ai-endpoint" placeholder="Enter your local server address" value="${escape(chat.endpoint)}" maxlength="200" aria-label="Ollama server address" autocapitalize="none" spellcheck="false" ${chat.busy ? 'disabled' : ''}><button class="btn compact" data-action="ai-connect" ${chat.busy ? 'disabled' : ''}>Connect / refresh</button></div><p class="small">Enter your own Ollama server address. Use the same Wi-Fi as your computer. Connect / refresh starts the connection.</p></details><div class="chat-model"><label class="small" for="ai-model">MODEL</label><select id="ai-model" aria-label="Ollama model" ${chat.busy || !chat.models.length ? 'disabled' : ''}><option value="">Select a model</option>${chat.models.map(m=>`<option value="${escape(m)}" ${m === chat.model ? 'selected' : ''}>${escape(m)}</option>`).join('')}</select><button class="text-button" data-action="ai-clear">Clear chat</button></div><div class="chat-log" role="log" aria-label="Conversation with Shadow" aria-live="polite">${chat.messages.length ? chat.messages.map(m=>`<div class="chat-bubble ${m.role}"><b>${m.role === 'user' ? 'YOU' : 'SHADOW'}</b><p>${escape(m.content)}</p></div>`).join('') : '<p class="chat-empty">Connect to your local Ollama server, choose a model, and say hello. Conversation memory lasts for this visit.</p>'}</div><div class="chat-status"><span id="ai-status" role="status">${escape(chat.error || (chat.busy ? chat.kind === 'models' ? 'Looking for models…' : 'Shadow is thinking…' : connected ? 'Ready · messages go to your configured server.' : 'Not connected. Open Ollama connection to begin.'))}</span>${chat.busy ? '<button data-action="ai-cancel">Cancel</button>' : ''}</div><form id="chat-form" class="form-row"><input type="text" id="chat-input" aria-label="Message to Shadow" placeholder="Say something to Shadow…" maxlength="2000" value="${escape(chat.draft)}" autocomplete="off" ${chat.busy ? 'disabled' : ''}><button class="btn primary" type="submit" ${chat.busy || !connected ? 'disabled' : ''}>Send</button></form>`;
   }
   function connectChat() {
     const endpoint = $('#ai-endpoint').value.trim(); cancelChat(true);
@@ -170,6 +172,7 @@
   }
   window.NativeAIReply = (id, raw) => {
     if (page !== 'chat' || id !== chat.request || !chat.busy) return;
+    advance();
     try {
       const result = JSON.parse(raw);
       if (typeof result.error === 'string') throw new Error(result.error);
@@ -224,6 +227,32 @@
     const maximum = E.maximumCasinoBet(state);
     return `${back()}${heading('Roulette','Points only')}<div class="slots" aria-label="Roulette result"><div class="slot" id="slot0">?</div><div class="slot" id="slot1">?</div><div class="slot" id="slot2">?</div></div><label class="small" for="bet">BET · MAX <b id="bet-limit">${count(maximum)}</b></label><div class="form-row"><input id="bet" type="number" inputmode="numeric" min="1" max="${maximum}" step="1" value="${Math.min(10, maximum) || 1}" aria-label="Bet in points"><button class="btn primary" data-action="spin" ${maximum < 1 ? 'disabled' : ''}>Spin ✦</button></div><p class="game-message small" id="casino-result" role="status">${escape(casinoResult || 'Choose a bet and spin.')}</p><div class="note">Three matches: add <strong>2× your bet</strong>. Otherwise lose your bet. Your other points are untouched.<br><span id="tax-clock"></span></div>`;
   }
+  const amount = cents => (cents / 100).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const money = cents => `PHP ${amount(cents)}`;
+  function budgetPage() {
+    const b = state.budget;
+    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Budget','Philippine peso')}<section class="budget-summary" aria-label="Savings summary"><div><span>GOAL · PHP</span><b id="budget-goal">${amount(b.goal)}</b></div><div><span>SAVINGS · PHP</span><b id="budget-balance">${amount(b.balance)}</b></div><p>Missing <strong id="budget-missing">${money(Math.max(0,b.goal-b.balance))}</strong></p></section><nav class="budget-actions" aria-label="Budget actions"><button class="btn compact" data-action="budget-goal" aria-label="Set savings goal">Set goal</button><button class="btn compact" data-action="budget-add" aria-label="Add savings">+ Savings</button><button class="btn compact" data-action="budget-subtract" aria-label="Subtract savings">− Savings</button><button class="btn compact primary" data-action="budget-item" aria-label="Add budget item">+ Item</button></nav><div class="budget-list-head"><h2>To buy <span class="small">${b.items.length} / ${E.BUDGET_ITEMS}</span></h2><span>Total <b id="budget-total">${money(E.budgetTotal(state))}</b></span></div><div class="budget-items scroll-panel" aria-label="To-buy list">${b.items.length ? b.items.map(item=>`<div class="budget-item"><p title="${escape(item.name)}">${escape(item.name)}</p><span>${money(item.price)}</span><button class="delete" data-budget-remove="${escape(item.id)}" aria-label="Remove budget item ${escape(item.name)}">×</button></div>`).join('') : `<div class="empty">${icon('wallet')}<h2>Your list is empty</h2><p>Add something you’re saving for.</p></div>`}</div><div class="note budget-note">Saved on this device. Separate from shop points; list items do not change savings.<br>Hunger pauses here. <span id="tax-clock"></span>.</div>`;
+  }
+  function budgetDialog(mode) {
+    const config = {
+      'budget-goal':['Set savings goal','Goal balance (PHP)','Save goal'],
+      'budget-add':['Add savings','Amount to add (PHP)','Add savings'],
+      'budget-subtract':['Subtract savings','Amount to subtract (PHP)','Subtract savings'],
+      'budget-item':['Add to your list','Item price (PHP)','Add item']
+    }[mode];
+    if (!config) return;
+    dialog(config[0],`<form id="budget-form">${mode === 'budget-item' ? '<label for="budget-name">Item name</label><input id="budget-name" type="text" maxlength="120" autocomplete="off" aria-label="Budget item name">' : ''}<label for="budget-amount">${config[1]}</label><input id="budget-amount" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="0.00" value="${mode === 'budget-goal' ? (state.budget.goal/100).toFixed(2) : ''}" aria-label="${config[1]}"><p class="small">Use numbers without commas, with up to 2 decimal places.</p><p id="budget-error" class="budget-error" role="alert"></p><button class="btn primary full" type="submit">${config[2]}</button></form>`,mode);
+    $(mode === 'budget-item' ? '#budget-name' : '#budget-amount').focus();
+  }
+  function submitBudget() {
+    if (!$('#dialog').open || !['budget-goal','budget-add','budget-subtract','budget-item'].includes(modal)) return;
+    const value = $('#budget-amount').value;
+    advance();
+    const error = modal === 'budget-goal' ? E.setBudgetGoal(state,value) : modal === 'budget-item' ? E.addBudgetItem(state,$('#budget-name').value,value) : E.changeSavings(state,value,modal === 'budget-subtract');
+    if (error) { $('#budget-error').textContent = error; return; }
+    closeDialog(); render(); save(); toast('Budget saved on this device.');
+  }
+
   function tasksPage() {
     return `${heading('Tasks',`${state.tasks.length} / 10`)}<form id="task-form" class="form-row"><input id="task-input" type="text" maxlength="120" placeholder="Add a task…" aria-label="New task" autocomplete="off" required><button class="btn primary" type="submit" aria-label="Add task">＋ Add</button></form><div class="task-list scroll-panel" aria-label="Your tasks">${state.tasks.length ? state.tasks.map(t => `<div class="task"><button class="task-check" data-complete="${escape(t.id)}" aria-label="Complete ${escape(t.text)}">✓</button><p>${escape(t.text)}</p><button class="delete" data-delete="${escape(t.id)}" aria-label="Delete ${escape(t.text)}">×</button></div>`).join('') : `<div class="empty">${icon('check')}<h2>No tasks yet</h2><p>One thing at a time. Shadow is here.</p></div>`}</div><div class="note"><strong>${state.completed} task${state.completed === 1 ? '' : 's'} completed.</strong> Saved on this device.</div>`;
   }
@@ -276,11 +305,11 @@
   }
   function render() {
     if (state.afk) page = 'afk';
-    const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, quickdraw: quickDrawPage, fishing: fishingPage, cylinder: cylinderPage, coin: coinPage, word: wordPage, tarot: tarotPage, chat: chatPage, tasks: tasksPage, shop: shopPage, music: musicPage };
+    const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, quickdraw: quickDrawPage, fishing: fishingPage, cylinder: cylinderPage, coin: coinPage, word: wordPage, tarot: tarotPage, chat: chatPage, budget: budgetPage, tasks: tasksPage, shop: shopPage, music: musicPage };
     $('.shell').dataset.page = page;
     $('#main').className = `screen screen-${page}`;
     $('#main').innerHTML = pages[page]();
-    const nav = ['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : ['shop','chat'].includes(page) ? 'pet' : page;
+    const nav = ['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : ['shop','chat','budget'].includes(page) ? 'pet' : page;
     document.querySelectorAll('.bottom-nav button').forEach(b => { b.disabled = state.afk; b.classList.toggle('active', b.dataset.page === nav); if (b.dataset.page === nav) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (page === 'afk') { const leave = $('[data-page="arcade"].back'); if (leave) { leave.disabled = state.afk; leave.textContent = state.afk ? 'End session to return to arcade' : '← Back to arcade'; } }
     if (page === 'snake') { drawSnake(); setupSwipe(); }
@@ -290,6 +319,7 @@
   }
   function updateLabels() {
     $('#balance').textContent = count(state.points);
+    if (page === 'chat') { $('#chat-hunger-clock').textContent = state.dead ? '—' : format((state.deadline || state.nextHunger)-Date.now()); $('#chat-tax-clock').textContent = format(state.nextTax-Date.now()); }
     if (page === 'quickdraw') { $('#quick-cooldown').textContent = state.quickDrawReadyAt > Date.now() ? 'Next duel in ' + format(state.quickDrawReadyAt - Date.now()) : 'Duel ready · 1-hour cooldown after each round.'; $('[data-action="quick-start"]').disabled = ['waiting','fire'].includes(quickDraw.phase) || state.quickDrawReadyAt > Date.now(); }
     if (page === 'word') { const w = E.dailyWord(); $('#daily-word').textContent = w.word; $('#word-meaning').textContent = w.meaning; $('#word-example').textContent = w.example; $('#word-date').textContent = new Date().toLocaleDateString([], {year:'numeric',month:'long',day:'numeric'}); }
     if ($('#tax-clock')) $('#tax-clock').textContent = `${page === 'pet' ? '' : 'Tax in '}${format(state.nextTax - Date.now())}`;
@@ -327,14 +357,14 @@
     dialog('A little something tasty.', `<p>Hunger: ${state.hunger} / 150${state.hunger === 0 ? ' · Shadow is full right now.' : ''}</p>${foodRows()}<button class="btn full" data-action="shop-from-feed">${icon('bag')} Visit the pantry</button>`, 'feed');
   }
   function about() {
-    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.3</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>Every 2 hours, your points reset to zero — just like the original. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and chat screens unless AFK is on. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress stays on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
+    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.4</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>When the two-hour tax countdown runs out, shop points reset to zero. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and Budget screens unless AFK is on. Chat pauses both hunger and tax while the app is visible. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress and budget data stay on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
   }
   function tutorial() {
     const steps = [
       ['Meet Shadow', 'Your little terminal companion', 'Home shows Shadow’s mood, hunger, food, and your next task. Use the six menu buttons to care for Shadow or explore.', 'Your progress saves automatically. You can skip this guide and replay it from App info and settings.'],
       ['Care and the clock', 'Feed before hunger reaches 150', 'Hunger rises by 50 every 8 hours. Feed with food from your pantry; earn points in the arcade to buy more. The Home clock shows your device’s local time.', 'Tax resets points every 2 hours. Ordinary sleep preserves the hunger timer. At 150 hunger, sleep gives 24 hours of grace; wake up in time and feed.'],
       ['A pocket arcade', 'Eleven arcade activities', 'Try Snake, Guess the Number, Rock Paper Scissors, Roulette, Quick Draw, Coin Flip, Cylinder Roulette, Fishing, Word of the Day, and Tarot. In Quick Draw, wait for FIRE!, then tap Draw. Tapping early loses. Played or abandoned duels have a one-hour cooldown.', 'Visible arcade screens pause hunger. AFK is the exception: it earns 10 points per minute while hunger continues. Press End AFK session to leave AFK.'],
-      ['Make yourself at home', 'Tasks, music, and a little nudge', 'Add tasks to keep your next goal on Home. In Music, scan your device, choose a folder, or add files. Hide tracks to remove them from the player without deleting them.', 'Open App info and settings for Care reminders. The arrow points to the switch. Android asks for notification permission when needed. Chat with Shadow connects to your local Ollama server. Background time still counts, so check Shadow’s bowl.']
+      ['Make yourself at home', 'Tasks, music, and a little nudge', 'Keep your next task on Home. Music scans your files and lets you hide tracks without deleting them. Budget tracks a PHP savings goal, balance, and to-buy list.', 'Open App info and settings for Care reminders. The arrow points to the switch. Android asks for notification permission when needed. Chat with Shadow uses your local Ollama server and pauses hunger and tax while open. Background time still counts, so check Shadow’s bowl.']
     ];
     const [title, subtitle, body, tip] = steps[tutorialStep];
     dialog(title, `<div class="tutorial-progress" aria-label="Step ${tutorialStep + 1} of ${steps.length}">${steps.map((_, i) => `<span class="${i <= tutorialStep ? 'active' : ''}"></span>`).join('')}</div><div class="tutorial-mark" aria-hidden="true">${icon(['paw', 'food', 'game', 'music'][tutorialStep])}</div><h3 class="tutorial-subtitle">${subtitle}</h3><p>${body}</p><p class="note">${tip}</p><div class="tutorial-actions"><button class="btn" data-action="tutorial-back" ${tutorialStep === 0 ? 'disabled' : ''}>Back</button><button class="btn primary" data-action="tutorial-next">${tutorialStep === steps.length - 1 ? 'Meet Shadow' : 'Next'}</button></div><button class="tutorial-skip" data-action="close">Skip tutorial</button>`, 'tutorial');
@@ -371,6 +401,7 @@
     if (el.dataset.page) { go(el.dataset.page); return; }
     if (el.classList.contains('brand')) { ev.preventDefault(); go('pet'); return; }
     if (el.dataset.dir) { const [x, y] = el.dataset.dir.split(',').map(Number); snake.steer(x, y); return; }
+    if (el.dataset.budgetRemove !== undefined) { if (E.removeBudgetItem(state,el.dataset.budgetRemove)) { render(); save(); } return; }
     if (el.dataset.buy !== undefined) { const error = E.buy(state, +el.dataset.buy); toast(error || 'Added to your pantry. Shadow approves.'); render(); save(); return; }
     if (el.dataset.feed !== undefined) { const error = E.feed(state, +el.dataset.feed); if (error) toast(error); else { closeDialog(); toast('Nom nom nom. A very happy cat.'); render(); } save(); return; }
     if (el.dataset.complete || el.dataset.delete) {
@@ -397,6 +428,7 @@
       Android.music(el.dataset.music, 0); setTimeout(() => { refreshMusic(); render(); }, 400); return;
     }
     switch (el.dataset.action) {
+      case 'budget-goal': case 'budget-add': case 'budget-subtract': case 'budget-item': budgetDialog(el.dataset.action); break;
       case 'arcade-prev': arcadeTab = 0; render(); break;
       case 'arcade-next': arcadeTab = 1; render(); break;
       case 'fish-cast': fishing.start(performance.now()); render(); break;
@@ -447,6 +479,7 @@
     }
   });
   document.addEventListener('submit', ev => {
+    if (ev.target.id === 'budget-form') { ev.preventDefault(); submitBudget(); return; }
     if (ev.target.id === 'chat-form') { ev.preventDefault(); sendChat(); return; }
     if (ev.target.id !== 'task-form') return;
     ev.preventDefault(); advance(); const input = $('#task-input'), text = input.value.trim();

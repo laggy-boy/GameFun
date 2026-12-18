@@ -1,11 +1,10 @@
-# Shadow the Cat 4.0.3
+# Shadow the Cat 4.0.4
 
-This release replaces the earlier 4.0.3 and 4.0.4 downloads with the latest app under version **4.0.3**. Android version code **9** supports updating from either older build.
+- **Budget app:** set a PHP savings goal, add or subtract savings, see how much is missing, and manage a to-buy list with prices, totals, and removal.
+- Budgets save on your phone across restarts. Amounts use exact centavos, and savings stay separate from shop points. Removing a list item does not change savings.
+- **AI timer pause:** hunger and tax pause while Chat with Shadow is visible, including while connecting, typing, and waiting for a reply. Leaving chat or backgrounding the app resumes elapsed time. Food and Quick Draw cooldowns continue normally.
+- Added Budget to Home and live paused-timer indicators to chat. The local server address still starts empty for you to enter yourself.
 
-- **Empty server address by default:** Chat with Shadow now lets you type your own local server address, with no address prefilled.
-- Upgrading clears the old automatic localhost value. Addresses you enter yourself stay saved, and clearing the field keeps it empty after reopening.
-- Choosing Connect / refresh with an empty field shows a prompt and sends no network request.
+Install **Shadow-the-Cat-v4.0.4.apk** over your current app **without uninstalling** to keep progress and imported music. The package and signing identity are unchanged; Android version code is 10.
 
-Install **Shadow-the-Cat-v4.0.3.apk** over the current app **without uninstalling** to keep your pet, tasks, food, music imports, and game progress. Package identity and signing key are unchanged. All v4.0.3 arcade activities, eight-hour hunger, Quick Draw cooldown, music labels, and optional local Ollama chat are included.
-
-Verified with 37 engine tests, 41 mobile UI tests, 21 native music checks, 30 local Ollama transport checks, Android build/lint, and APK signing/checksum verification. Physical-device installation and Ollama inference still need a phone check.
+Verified with 43 engine tests, 46 mobile UI tests, 21 native music checks, 30 Ollama transport checks, Android build/lint, and APK signing/checksum verification. Physical-device installation, notifications, and Android-to-Ollama inference still need a phone check.

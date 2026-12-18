@@ -292,3 +292,58 @@ test('server address starts blank, clears the old automatic default, and retains
   const custom={...E.create(start),ollamaEndpoint:'http://10.0.0.2:11434'};delete custom.ollamaEndpointSet;
   assert.equal(E.load(JSON.stringify(custom),start).ollamaEndpoint,'http://10.0.0.2:11434');
 });
+
+test('budget amounts parse to exact centavos and reject malformed or out-of-range values',()=>{
+  for(const [text,cents]of [['0',0],['.5',50],['0.10',10],['+12.30',1230],['1.',100],[' 45.67 ',4567],['1000000000.00',100000000000]])assert.equal(E.parseBudgetAmount(text),cents);
+  assert.equal(E.parseBudgetAmount('-1.25',true),-125);
+  for(const text of ['', ' ', '.', '+', '-1','1.234','1,000','1e3','NaN','Infinity','1x','1000000000.01'])assert.equal(E.parseBudgetAmount(text),null,text);
+  for(const value of [NaN,Infinity,null,12,{}])assert.equal(E.parseBudgetAmount(value),null);
+});
+
+test('budget goals and savings use exact decimals, enforce bounds, and never change shop points',()=>{
+  const s=E.create(start);s.points=55;
+  assert.equal(E.setBudgetGoal(s,'500.50'),null);assert.equal(s.budget.goal,50050);
+  assert.equal(E.changeSavings(s,'0.10'),null);assert.equal(E.changeSavings(s,'0.20'),null);assert.equal(s.budget.balance,30);
+  assert.equal(E.changeSavings(s,'0.10',true),null);assert.equal(s.budget.balance,20);
+  assert.ok(E.changeSavings(s,'0.21',true));assert.equal(s.budget.balance,20);
+  assert.ok(E.setBudgetGoal(s,'-1'));assert.equal(s.budget.goal,50050);
+  s.budget.balance=E.BUDGET_LIMIT;assert.ok(E.changeSavings(s,'0.01'));assert.equal(s.budget.balance,E.BUDGET_LIMIT);
+  assert.equal(s.points,55);
+});
+
+test('budget to-buy items total exactly and deletion never deducts savings',()=>{
+  const s=E.create(start);s.budget.balance=20000;
+  assert.equal(E.addBudgetItem(s,'  Book  ','10.10','a'),null);assert.equal(E.addBudgetItem(s,'Pen','0.20','b'),null);
+  assert.equal(E.budgetTotal(s),1030);assert.equal(s.budget.items[0].name,'Book');
+  assert.ok(E.addBudgetItem(s,'Duplicate','1','a'));assert.ok(E.addBudgetItem(s,'   ','1','c'));assert.ok(E.addBudgetItem(s,'Wrong','-1','c'));
+  assert.equal(E.removeBudgetItem(s,'a'),true);assert.equal(E.removeBudgetItem(s,'a'),false);assert.equal(E.budgetTotal(s),20);assert.equal(s.budget.balance,20000);
+  assert.equal(E.addBudgetItem(s,'Free','0','c'),null);
+});
+
+test('budget migrates old saves, restores valid data, and survives tax and pet revival',()=>{
+  const s=E.create(start);s.points=80;E.setBudgetGoal(s,'100');E.changeSavings(s,'25');E.addBudgetItem(s,'Lunch','12.50','keep');
+  const restored=E.load(JSON.stringify(s),start);assert.deepEqual(restored.budget,s.budget);
+  E.advance(restored,start+24*H);E.revive(restored,start+24*H);assert.equal(restored.points,0);assert.deepEqual(restored.budget,s.budget);
+  const old={...s};delete old.budget;const migrated=E.load(JSON.stringify(old),start);assert.deepEqual(migrated.budget,{goal:0,balance:0,items:[]});assert.equal(migrated.points,80);
+  const corrupt={...s,budget:{goal:Infinity,balance:-1,items:[{id:'ok',name:'A',price:20},{id:'ok',name:'Duplicate',price:10},{id:'bad',name:'B',price:1.5},null]}};
+  const fixed=E.load(JSON.stringify(corrupt),start);assert.equal(fixed.budget.goal,0);assert.equal(fixed.budget.balance,0);assert.deepEqual(fixed.budget.items,[{id:'ok',name:'A',price:20}]);
+  const full=E.create(start);for(let i=0;i<E.BUDGET_ITEMS;i++)assert.equal(E.addBudgetItem(full,'Item '+i,'1',String(i)),null);assert.ok(E.addBudgetItem(full,'Too many','1','extra'));
+});
+
+test('active AI time pauses hunger and tax while cooldowns and background time keep running',()=>{
+  const s=E.create(start);s.points=91;s.quickDrawReadyAt=start+5*M;s.ready[1]=start+5*M;
+  E.advance(s,start+3*H,true,true);
+  assert.equal(s.points,91);assert.equal(s.hunger,0);assert.equal(s.nextTax,start+5*H);assert.equal(s.nextHunger,start+11*H);
+  assert.equal(s.quickDrawReadyAt,start+5*M);assert.equal(s.ready[1],start+5*M);
+  const restored=E.load(JSON.stringify(s),start+5*H);
+  E.advance(restored,start+5*H,false,false);assert.equal(restored.points,0);assert.equal(restored.hunger,0);
+  E.advance(restored,start+11*H);assert.equal(restored.hunger,50);
+});
+
+test('AI pause collects already-due tax, preserves sleep grace, and handles clock rollback',()=>{
+  const overdue=E.create(start);overdue.points=50;overdue.nextTax=start;
+  assert.equal(E.advance(overdue,start+10*M,true,true).taxed,true);assert.equal(overdue.points,0);assert.equal(overdue.nextTax,start+2*H+10*M);
+  const sleeping=E.create(start);sleeping.sleeping=true;sleeping.hunger=150;sleeping.deadline=start+24*H;
+  E.advance(sleeping,start+2*H,true,true);assert.equal(sleeping.deadline,start+26*H);assert.equal(sleeping.dead,false);assert.equal(sleeping.nextTax,start+4*H);
+  E.advance(sleeping,start+H,true,true);assert.equal(sleeping.deadline,start+25*H);assert.equal(sleeping.nextTax,start+3*H);
+});

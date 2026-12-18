@@ -1,3 +1,10 @@
+# Shadow the Cat 4.0.4
+
+- Add the PHP Budget app: savings goal, balance, missing amount, add/subtract savings, and a to-buy list with prices, totals, and removal.
+- Save budgets locally across app restarts, using exact centavos and keeping them independent of shop points.
+- Pause hunger and tax while AI chat is visible, including model/reply waits. Resume both on leaving or backgrounding.
+- Add Budget to the compact Home menu, chat timer indicators, and regression checks for new calculations, storage, and timer behavior.
+
 # Shadow the Cat 4.0.3
 
 - Consolidate the previous 4.0.3 and 4.0.4 releases into the current 4.0.3 release. Android version code 9 permits upgrades from either previous build.

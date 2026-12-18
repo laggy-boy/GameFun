@@ -206,13 +206,13 @@ test('home status and centered menu fit on one screen at phone and landscape siz
     expect(bounds.horizontal).toBe(false); expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport);
     await expect(page.locator('#system-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
     await expect(page.locator('#tax-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
-    await expect(page.locator('.home-menu button')).toHaveCount(7);
+    await expect(page.locator('.home-menu button')).toHaveCount(8);
     await expect(page.getByText('A little play, a little progress')).toHaveCount(0);
   }
 });
 test('all app controls fit on a small screen while long lists scroll inside their panels', async ({ page }) => {
   await page.setViewportSize({width:320,height:480});
-  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw','coin','cylinder','fishing','word','tarot','chat']) {
+  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw','coin','cylinder','fishing','word','tarot','chat','budget']) {
     await seed(page,{page:screen,points:100, tasks:Array.from({length:10},(_,i)=>({id:String(i),text:`Task ${i+1}`}))});
     const size = await page.locator('#main').evaluate(el => ({height:el.clientHeight,content:el.scrollHeight}));
     expect(size.content, `${screen} fits without scrolling the page`).toBeLessThanOrEqual(size.height + 1);
@@ -647,4 +647,74 @@ test('server field opens blank, avoids empty requests, and remembers only the ow
   await page.getByRole('button',{name:'Chat with Shadow',exact:true}).click();await page.reload();
   await expect(page.getByLabel('Ollama server address')).toHaveValue('');
   await page.screenshot({path:'.qa/screenshots/chat-empty-address.png'});
+});
+
+async function budgetValue(page,action,label,value){
+  await page.getByRole('button',{name:action,exact:true}).click();
+  await page.getByLabel(label,{exact:true}).fill(value);
+  await page.evaluate(()=>{window.previousBudgetForm=document.querySelector('#budget-form');});
+  await page.locator('#budget-form button[type="submit"]').click();
+}
+
+test('Budget saves PHP goals, exact savings changes, and to-buy totals independently of shop points',async({page})=>{
+  await seed(page,{points:150});await page.getByRole('button',{name:'Open budget app',exact:true}).click();
+  await budgetValue(page,'Set savings goal','Goal balance (PHP)','1000.50');
+  await page.evaluate(()=>window.previousBudgetForm.requestSubmit());await expect(page.locator('#budget-balance')).toHaveText('0.00');
+  await budgetValue(page,'Add savings','Amount to add (PHP)','100.10');
+  await budgetValue(page,'Add savings','Amount to add (PHP)','0.20');
+  await budgetValue(page,'Subtract savings','Amount to subtract (PHP)','25.05');
+  await expect(page.locator('#budget-balance')).toHaveText('75.25');await expect(page.locator('#budget-missing')).toHaveText('PHP 925.25');
+  for(const[name,price]of [['Headphones','250.25'],['Coffee','10.10']]){
+    await page.getByRole('button',{name:'Add budget item',exact:true}).click();await page.getByLabel('Budget item name',{exact:true}).fill(name);await page.getByLabel('Item price (PHP)',{exact:true}).fill(price);await page.locator('#budget-form button[type="submit"]').click();
+  }
+  await expect(page.locator('#budget-total')).toHaveText('PHP 260.35');await page.reload();
+  await expect(page.locator('#budget-goal')).toHaveText('1,000.50');await expect(page.locator('#budget-balance')).toHaveText('75.25');await expect(page.locator('.budget-item')).toHaveCount(2);await expect(page.locator('#balance')).toHaveText('150');
+  await page.getByRole('button',{name:'Remove budget item Headphones',exact:true}).click();await expect(page.locator('#budget-total')).toHaveText('PHP 10.10');await expect(page.locator('#budget-balance')).toHaveText('75.25');
+  await page.screenshot({path:'.qa/screenshots/budget.png'});
+  expect(await page.evaluate(()=>window.GameFunBack())).toBe(true);await expect(page.locator('.pet-room')).toBeVisible();
+});
+
+test('Budget rejects overdrafts and fractional centavos and safely displays item names',async({page})=>{
+  await seed(page,{page:'budget',budget:{goal:10000,balance:1000,items:[]}});
+  await budgetValue(page,'Subtract savings','Amount to subtract (PHP)','11');await expect(page.locator('#budget-error')).toContainText('Savings must stay');await page.getByRole('button',{name:'Close dialog'}).click();
+  await expect(page.locator('#budget-balance')).toHaveText('10.00');
+  await page.getByRole('button',{name:'Add budget item',exact:true}).click();
+  const name='<img src=x onerror=window.budgetXss=true>';
+  await page.getByLabel('Budget item name',{exact:true}).fill(name);await page.getByLabel('Item price (PHP)',{exact:true}).fill('1.001');await page.locator('#budget-form button[type="submit"]').click();
+  await expect(page.locator('#budget-error')).toContainText('2 decimal places');await page.getByLabel('Item price (PHP)',{exact:true}).fill('1.01');await page.locator('#budget-form button[type="submit"]').click();
+  await expect(page.locator('.budget-item>p')).toHaveText(name);await expect(page.locator('.budget-item img')).toHaveCount(0);expect(await page.evaluate(()=>window.budgetXss)).toBeUndefined();
+  await expect(page.locator('#budget-total')).toHaveText('PHP 1.01');await expect(page.locator('#budget-balance')).toHaveText('10.00');
+});
+
+test('Budget maximum amounts and a full shopping list fit a small phone with internal scrolling',async({page})=>{
+  await page.setViewportSize({width:320,height:480});
+  await seed(page,{page:'budget',budget:{goal:E.BUDGET_LIMIT,balance:E.BUDGET_LIMIT,items:Array.from({length:100},(_,i)=>({id:String(i),name:'A long item name '+i,price:E.BUDGET_LIMIT}))}});
+  await expect(page.locator('#budget-total')).toHaveText('PHP 100,000,000,000.00');
+  const sizes=await page.evaluate(()=>{const main=document.querySelector('#main'),list=document.querySelector('.budget-items');return{page:main.scrollHeight<=main.clientHeight+1,horizontal:document.documentElement.scrollWidth<=innerWidth,scrolls:list.scrollHeight>list.clientHeight};});
+  expect(sizes).toEqual({page:true,horizontal:true,scrolls:true});
+  for(const button of await page.locator('.budget-actions button').all())await expect(button).toBeInViewport();
+  await page.locator('.budget-items').evaluate(el=>{el.scrollTop=el.scrollHeight;});await expect(page.getByRole('button',{name:'Remove budget item A long item name 99',exact:true})).toBeInViewport();
+  await page.screenshot({path:'.qa/screenshots/budget-small.png'});
+});
+
+test('Chat pauses hunger and tax even while waiting for models, then timers resume on leaving',async({page})=>{
+  await installAiFixture(page);await page.clock.install();const now=await page.evaluate(()=>Date.now());
+  await seed(page,{...E.create(now),page:'chat',points:77});
+  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));
+  await expect(page.locator('.chat-timers')).toContainText('Paused while open');await page.clock.fastForward(3*E.HOUR);
+  const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));
+  expect(after.nextTax-after.lastSeen).toBeCloseTo(before.nextTax-before.lastSeen,-3);expect(after.nextHunger-after.lastSeen).toBeCloseTo(before.nextHunger-before.lastSeen,-3);
+  await expect(page.locator('#balance')).toHaveText('77');expect(after.hunger).toBe(0);
+  await page.screenshot({path:'.qa/screenshots/chat-paused.png'});
+  await page.getByRole('button',{name:'Back to Shadow',exact:false}).click();await page.clock.fastForward(2*E.HOUR+1000);await expect(page.locator('#balance')).toHaveText('0');
+});
+
+test('Background time resumes both chat timers and cancels the pending AI request',async({page})=>{
+  await installAiFixture(page);await page.clock.install();const now=await page.evaluate(()=>Date.now());
+  await seed(page,{...E.create(now),page:'chat',points:25,nextTax:now+10000,nextHunger:now+10000});
+  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  await page.clock.fastForward(30000);await expect(page.locator('#balance')).toHaveText('25');
+  await page.evaluate(()=>window.GameFunLifecycle(false));await page.clock.fastForward(15000);await page.evaluate(()=>window.GameFunLifecycle(true));
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));expect(saved.points).toBe(0);expect(saved.hunger).toBe(50);await expect(page.locator('#ai-status')).toContainText('cancelled');
 });
