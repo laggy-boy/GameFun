@@ -7,8 +7,9 @@ android {
         applicationId 'com.gamefun.shadow'
         minSdk 26
         targetSdk 36
-        versionCode 10
-        versionName '4.0.4'
+        versionCode 12
+        manifestPlaceholders = [appLabel: 'Shadow the Cat']
+        versionName '4.0.6'
     }
     def signingFile = rootProject.file('signing.properties')
     def environmentKey = System.getenv('GAMEFUN_KEYSTORE')
@@ -34,6 +35,12 @@ android {
         release {
             minifyEnabled false
             if (signingFile.exists() || environmentKey) signingConfig signingConfigs.release
+        }
+        demo {
+            initWith release
+            applicationIdSuffix '.demo'
+            versionNameSuffix '-demo'
+            manifestPlaceholders = [appLabel: 'Shadow Demo']
         }
     }
     compileOptions {

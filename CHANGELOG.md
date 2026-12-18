@@ -1,3 +1,16 @@
+# Shadow the Cat 4.0.6
+
+- **PDF reader** — Open a PDF from Home, zoom in on original pages and images, or switch to Text for a readable layout. PDF history remembers your page. Removing a saved copy leaves your original file alone.
+- **Read aloud** — Pause, resume, stop, and adjust speed. In Text view, a purple highlight follows the current word or passage and scrolls with you. Narration continues to the next page automatically and stops at the end.
+- **Purple theme** — Shadow keeps the original terminal animation against a new mountain sky. Buttons and menus animate when opened, with support for reduced motion.
+- **Snake and chat** — Larger direction buttons make Snake easier to control. Chat hides the hunger and tax indicators while both timers stay paused on that screen.
+
+# Shadow the Cat 4.0.5
+
+- Shadow keeps the original five-line terminal animation against a purple mountain sky.
+- The new purple theme covers Home, dialogs, games, music, and the Android launcher icon. Home uses larger controls on tall phones and a compact layout on smaller screens.
+- Buttons respond to taps, and opening screens and dialogs fade in. The app respects reduced motion for these effects. Snake’s direction buttons stay in place while opening.
+
 # Shadow the Cat 4.0.4
 
 - Add the PHP Budget app: savings goal, balance, missing amount, add/subtract savings, and a to-buy list with prices, totals, and removal.

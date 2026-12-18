@@ -1,9 +1,10 @@
 # Shadow the Cat
 
-Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.4**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.6**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
-- Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, within the same compact mobile layout.
-- A compact Home with a centered menu with Chat with Shadow and Budget entries, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
+- Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, against a purple mountain sky.
+- Purple controls respond to taps. Screens and dialogs animate as they open. Reduced motion turns off these effects.
+- A compact Home with a centered menu for Chat, Budget and PDF reading, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
 - Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
 - Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, points-only Roulette, Quick Draw reaction duels, Coin Flip, Cylinder Roulette, Fishing, Word of the Day, and Tarot. The eleven activities use two compact arcade pages.
 - A ten-item task list with completion tracking.
@@ -18,13 +19,21 @@ Previously GameFun. A virtual pet, a little arcade, and a companion for your eve
 
 ## Install or upgrade
 
-Install `release/Shadow-the-Cat-v4.0.4.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.4 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/Shadow-the-Cat-v4.0.6.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.6 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+
+## PDF reader
+
+Select **PDF → Open PDF** on Home. The reader renders original pages and pictures with [PDF.js 5.4.624](https://github.com/mozilla/pdf.js/releases/tag/v5.4.624), bundled with its [license](app/src/main/assets/pdfjs/LICENSE). Use **Page** or **Text**, the zoom controls and the arrows to navigate. The limit is 64 MB per document. Password-protected PDFs require an unlocked copy. Text extraction depends on the PDF's layout and embedded text. Scanned pages remain viewable without OCR.
+
+The reader keeps local copies in IndexedDB, grouped by file contents. **PDF history** returns to your list and each item remembers the last page you opened. Choose **Remove**, then **Confirm** to remove the stored copy. The original is untouched. Clearing app data or uninstalling deletes saved copies.
+
+**Read aloud** uses your device's speech engine and continues across pages. Text view follows the current word when the voice supplies timing, or the current passage otherwise. Narration pauses when you leave the app and ends on a page without selectable text or at the end of the document. Use an installed offline voice for offline playback. PDF contents are separate from Ollama chat.
 
 ## Chat with Shadow
 
-The local server address starts empty. Type your own address before choosing Connect / refresh; an empty field sends no request. Upgrading clears the previous automatically filled localhost address. Addresses you enter yourself stay saved on your device.
+The local server address starts empty. Type your own address before choosing Connect; an empty field sends no request. Upgrading clears the previous automatically filled localhost address. Addresses you enter yourself stay saved on your device.
 
-Install Ollama and download a chat-capable local model on your computer. Connect the phone and computer to the same local network. In the app, open **Chat with Shadow**, expand **Ollama connection**, enter the computer’s private IP and Ollama port (for example, `http://192.168.1.10:11434`), then choose **Connect / refresh** and select a model. Ollama must listen on that local address and the computer’s firewall must allow the phone to reach the port. A phone’s `127.0.0.1` refers to that phone, not the computer; the Android emulator can use `10.0.2.2` to reach its host.
+Install Ollama and download a chat-capable local model on your computer. Connect the phone and computer to the same local network. In the app, open **Chat with Shadow**, enter the computer’s private IP and Ollama port (for example, `http://192.168.1.10:11434`), then choose **Connect** and select a model. Ollama must listen on that local address and the computer’s firewall must allow the phone to reach the port. A phone’s `127.0.0.1` refers to that phone, not the computer; the Android emulator can use `10.0.2.2` to reach its host.
 
 The app uses [Ollama’s model-list API](https://docs.ollama.com/api/tags) and [chat API](https://docs.ollama.com/api/chat). See [Ollama’s local-network setup](https://docs.ollama.com/faq#how-can-i-expose-ollama-on-my-network) for server binding. The APK contains the client, not an embedded model. Use a downloaded local model for offline inference; your configured server controls model execution.
 

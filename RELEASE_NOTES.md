@@ -1,10 +1,10 @@
-# Shadow the Cat 4.0.4
+# Shadow the Cat 4.0.6
 
-- **Budget app:** set a PHP savings goal, add or subtract savings, see how much is missing, and manage a to-buy list with prices, totals, and removal.
-- Budgets save on your phone across restarts. Amounts use exact centavos, and savings stay separate from shop points. Removing a list item does not change savings.
-- **AI timer pause:** hunger and tax pause while Chat with Shadow is visible, including while connecting, typing, and waiting for a reply. Leaving chat or backgrounding the app resumes elapsed time. Food and Quick Draw cooldowns continue normally.
-- Added Budget to Home and live paused-timer indicators to chat. The local server address still starts empty for you to enter yourself.
+- **PDF reader** — Open a PDF from Home, zoom in on original pages and images, or switch to Text for a readable layout. PDF history remembers your page. Removing a saved copy leaves your original file alone.
+- **Read aloud** — Pause, resume, stop, and adjust speed. In Text view, a purple highlight follows the current word or passage and scrolls with you. Narration continues to the next page automatically and stops at the end.
+- **Purple theme** — Shadow keeps the original terminal animation against a new mountain sky. Buttons and menus animate when opened, with support for reduced motion.
+- **Snake and chat** — Larger direction buttons make Snake easier to control. Chat hides the hunger and tax indicators while both timers stay paused on that screen.
 
-Install **Shadow-the-Cat-v4.0.4.apk** over your current app **without uninstalling** to keep progress and imported music. The package and signing identity are unchanged; Android version code is 10.
+Choose **Shadow-the-Cat-v4.0.6.apk** and install it over your current Shadow the Cat app to keep your progress. Shadow Demo is a separate app with separate saves.
 
-Verified with 43 engine tests, 46 mobile UI tests, 21 native music checks, 30 Ollama transport checks, Android build/lint, and APK signing/checksum verification. Physical-device installation, notifications, and Android-to-Ollama inference still need a phone check.
+PDFs up to 64 MB are supported. Read-aloud needs selectable text and an installed speech voice. Image-only scans can be viewed. Word-level highlighting depends on the voice. The app stores PDF history on your device.

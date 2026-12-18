@@ -17,6 +17,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.window.OnBackInvokedDispatcher;
@@ -27,6 +29,9 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private ReaderVoice readerVoice;
+    private ValueCallback<Uri[]> pdfSelection;
+    private static final int PICK_PDF = 45;
     private LocalAi localAi;
     private SharedPreferences prefs;
     private boolean foreground;
@@ -38,7 +43,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         prefs = getSharedPreferences("gamefun", MODE_PRIVATE);
         FrameLayout container = new FrameLayout(this);
-        container.setBackgroundColor(Color.rgb(18, 21, 28));
+        container.setBackgroundColor(Color.rgb(16, 14, 25));
         // Android 15+ draws edge to edge: keep all controls inside system bars/cutouts.
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -50,7 +55,7 @@ public class MainActivity extends Activity {
         } else container.setFitsSystemWindows(true);
         localAi = new LocalAi((id,payload) -> runOnUiThread(() -> { if(web!=null) web.evaluateJavascript("window.NativeAIReply && window.NativeAIReply("+JSONObject.quote(id)+","+JSONObject.quote(payload)+")",null); }));
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(18, 21, 28));
+        web.setBackgroundColor(Color.rgb(16, 14, 25));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -59,6 +64,26 @@ public class MainActivity extends Activity {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setMediaPlaybackRequiresUserGesture(true);
         web.addJavascriptInterface(new Bridge(), "Android");
+        readerVoice = new ReaderVoice(this, web);
+        web.addJavascriptInterface(readerVoice, "ReaderVoice");
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                       FileChooserParams params) {
+                if (pdfSelection != null) pdfSelection.onReceiveValue(null);
+                pdfSelection = callback;
+                try {
+                    Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivityForResult(open, PICK_PDF);
+                } catch (android.content.ActivityNotFoundException e) {
+                    pdfSelection = null;
+                    callback.onReceiveValue(null);
+                    message("No document picker available.");
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !request.getUrl().toString().startsWith(ORIGIN);
@@ -68,9 +93,11 @@ public class MainActivity extends Activity {
                 String path = uri.getPath();
                 if ("app.gamefun.local".equals(uri.getHost()) && "https".equals(uri.getScheme()) && path != null) {
                     String asset = path.equals("/") ? "index.html" : path.substring(1);
-                    if (asset.equals("index.html") || asset.equals("styles.css") || asset.equals("engine.js") || asset.equals("app.js")) {
+                    if (asset.equals("index.html") || asset.equals("styles.css") || asset.equals("engine.js") || asset.equals("app.js") || asset.equals("valley.svg")
+                            || asset.equals("reader.js") || asset.equals("reader.css")
+                            || asset.equals("pdfjs/pdf.min.mjs") || asset.equals("pdfjs/pdf.worker.min.mjs")) {
                         try {
-                            String mime = asset.endsWith(".js") ? "application/javascript" : asset.endsWith(".css") ? "text/css" : "text/html";
+                            String mime = (asset.endsWith(".js") || asset.endsWith(".mjs")) ? "application/javascript" : asset.endsWith(".css") ? "text/css" : asset.equals("valley.svg") ? "image/svg+xml" : "text/html";
                             return new WebResourceResponse(mime, "UTF-8", getAssets().open(asset));
                         } catch (Exception ignored) { }
                     }
@@ -185,6 +212,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_PDF) {
+            Uri file = result == RESULT_OK && data != null ? data.getData() : null;
+            if (pdfSelection != null) {
+                pdfSelection.onReceiveValue(file != null && "content".equals(file.getScheme())
+                    ? new Uri[]{file} : null);
+                pdfSelection = null;
+            }
+            return;
+        }
         if (result != RESULT_OK || data == null) return;
         if (request == PICK_FOLDER && data.getData() != null) {
             try {
@@ -213,6 +249,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         foreground = false;
+        if (readerVoice != null) readerVoice.stop();
         if (localAi != null) localAi.cancel();
         if (web != null) web.evaluateJavascript("window.GameFunLifecycle && window.GameFunLifecycle(false)", ignored -> {
             if (!foreground && web != null) { web.onPause(); web.pauseTimers(); }
@@ -236,6 +273,8 @@ public class MainActivity extends Activity {
         });
     }
     @Override protected void onDestroy() {
+        if (pdfSelection != null) pdfSelection.onReceiveValue(null);
+        if (readerVoice != null) readerVoice.close();
         if (localAi != null) localAi.close();
         if (web != null) { web.removeJavascriptInterface("Android"); web.destroy(); web = null; }
         super.onDestroy();

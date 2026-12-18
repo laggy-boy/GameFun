@@ -206,13 +206,13 @@ test('home status and centered menu fit on one screen at phone and landscape siz
     expect(bounds.horizontal).toBe(false); expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport);
     await expect(page.locator('#system-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
     await expect(page.locator('#tax-clock')).toHaveText(/\d{2}:\d{2}:\d{2}/);
-    await expect(page.locator('.home-menu button')).toHaveCount(8);
+    await expect(page.locator('.home-menu button')).toHaveCount(9);
     await expect(page.getByText('A little play, a little progress')).toHaveCount(0);
   }
 });
 test('all app controls fit on a small screen while long lists scroll inside their panels', async ({ page }) => {
   await page.setViewportSize({width:320,height:480});
-  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw','coin','cylinder','fishing','word','tarot','chat','budget']) {
+  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw','coin','cylinder','fishing','word','tarot','chat','budget','reader']) {
     await seed(page,{page:screen,points:100, tasks:Array.from({length:10},(_,i)=>({id:String(i),text:`Task ${i+1}`}))});
     const size = await page.locator('#main').evaluate(el => ({height:el.clientHeight,content:el.scrollHeight}));
     expect(size.content, `${screen} fits without scrolling the page`).toBeLessThanOrEqual(size.height + 1);
@@ -588,7 +588,7 @@ async function installAiFixture(page){
 
 test('Local chat selects installed models, escapes replies, handles errors and ignores cancelled responses',async({page})=>{
   await installAiFixture(page);await page.getByRole('button',{name:'Chat with Shadow',exact:true}).click();
-  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect',exact:true}).click();
   await page.evaluate(()=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify({models:['shadow:latest','<img src=x onerror=alert(1)>']}));});
   await expect(page.getByLabel('Ollama model')).toHaveValue('shadow:latest');await expect(page.locator('.screen-chat img')).toHaveCount(0);
   await page.getByLabel('Message to Shadow').fill('hello "Shadow"');await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -611,7 +611,7 @@ test('Chat errors and empty model lists stay usable on small screens without cha
   await page.setViewportSize({width:320,height:480});await installAiFixture(page);await seed(page,{page:'chat',points:89});
   await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');
   for(const result of [{error:'Cannot reach local Ollama'},{models:[]}]){
-    await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+    await page.getByRole('button',{name:'Connect',exact:true}).click();
     await page.evaluate(result=>{const r=window.aiFixture.requests.at(-1);window.NativeAIReply(r.id,JSON.stringify(result));},result);
     await expect(page.getByRole('button',{name:'Send',exact:true})).toBeDisabled();await expect(page.locator('#balance')).toHaveText('89');
   }
@@ -633,11 +633,11 @@ test('server field opens blank, avoids empty requests, and remembers only the ow
   await seed(page,{page:'chat',ollamaEndpoint:'http://127.0.0.1:11434',points:77});
   await expect(page.getByLabel('Ollama server address')).toHaveValue('');
   await expect(page.getByLabel('Ollama server address')).toHaveAttribute('placeholder','Enter your local server address');
-  await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  await page.getByRole('button',{name:'Connect',exact:true}).click();
   await expect(page.locator('#ai-status')).toHaveText('Enter your local server address first.');
   expect(await page.evaluate(()=>window.aiFixture.requests.length)).toBe(0);
   await page.getByLabel('Ollama server address').fill('http://127.0.0.1:11434');
-  await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  await page.getByRole('button',{name:'Connect',exact:true}).click();
   expect(await page.evaluate(()=>window.aiFixture.requests.at(-1).endpoint)).toBe('http://127.0.0.1:11434');
   await page.getByRole('button',{name:'Cancel',exact:true}).click();await page.reload();
   await expect(page.getByLabel('Ollama server address')).toHaveValue('http://127.0.0.1:11434');
@@ -698,23 +698,72 @@ test('Budget maximum amounts and a full shopping list fit a small phone with int
 });
 
 test('Chat pauses hunger and tax even while waiting for models, then timers resume on leaving',async({page})=>{
-  await installAiFixture(page);await page.clock.install();const now=await page.evaluate(()=>Date.now());
+  await installAiFixture(page);
+  // Move only wall time. Leave the WebView's periodic refresh and animation frames running.
+  const now = Date.now();
+  await page.clock.setFixedTime(new Date(now));
   await seed(page,{...E.create(now),page:'chat',points:77});
-  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
+  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect',exact:true}).click();
   const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));
-  await expect(page.locator('.chat-timers')).toContainText('Paused while open');await page.clock.fastForward(3*E.HOUR);
-  const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));
+  await expect(page.locator('.chat-timers')).toHaveCount(0);const exitTime = now + 3*E.HOUR;
+  await page.clock.setFixedTime(new Date(exitTime));
+  const saved = () => page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));
+  await expect.poll(async () => (await saved()).lastSeen).toBe(exitTime);
+  const after = await saved();
   expect(after.nextTax-after.lastSeen).toBeCloseTo(before.nextTax-before.lastSeen,-3);expect(after.nextHunger-after.lastSeen).toBeCloseTo(before.nextHunger-before.lastSeen,-3);
   await expect(page.locator('#balance')).toHaveText('77');expect(after.hunger).toBe(0);
   await page.screenshot({path:'.qa/screenshots/chat-paused.png'});
-  await page.getByRole('button',{name:'Back to Shadow',exact:false}).click();await page.clock.fastForward(2*E.HOUR+1000);await expect(page.locator('#balance')).toHaveText('0');
+  await page.getByRole('button',{name:'Back to Shadow',exact:false}).click();
+  await expect(page.locator('#shadow-terminal')).toBeVisible();
+  await page.clock.setFixedTime(new Date(exitTime + 2*E.HOUR - 1000));
+  await expect(page.locator('#tax-clock')).toHaveText('00:01');
+  await expect(page.locator('#balance')).toHaveText('77');
+  await page.clock.setFixedTime(new Date(exitTime + 2*E.HOUR));
+  await expect(page.locator('#balance')).toHaveText('0');
+  await expect(page.locator('#tax-clock')).toHaveText('02:00:00');
 });
 
 test('Background time resumes both chat timers and cancels the pending AI request',async({page})=>{
-  await installAiFixture(page);await page.clock.install();const now=await page.evaluate(()=>Date.now());
+  await installAiFixture(page);
+  const now = Date.now();
+  await page.clock.setFixedTime(new Date(now));
   await seed(page,{...E.create(now),page:'chat',points:25,nextTax:now+10000,nextHunger:now+10000});
-  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect / refresh',exact:true}).click();
-  await page.clock.fastForward(30000);await expect(page.locator('#balance')).toHaveText('25');
-  await page.evaluate(()=>window.GameFunLifecycle(false));await page.clock.fastForward(15000);await page.evaluate(()=>window.GameFunLifecycle(true));
+  await page.getByLabel('Ollama server address').fill('http://192.168.1.10:11434');await page.getByRole('button',{name:'Connect',exact:true}).click();
+  await page.clock.setFixedTime(new Date(now+30000));
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')).lastSeen)).toBe(now+30000);
+  await expect(page.locator('#balance')).toHaveText('25');
+  expect(await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('gamefun-v1'));return s.nextTax-s.lastSeen;})).toBe(10000);
+  await page.evaluate(()=>window.GameFunLifecycle(false));
+  await page.clock.setFixedTime(new Date(now+45000));
+  await page.evaluate(()=>window.GameFunLifecycle(true));
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')));expect(saved.points).toBe(0);expect(saved.hunger).toBe(50);await expect(page.locator('#ai-status')).toContainText('cancelled');
+});
+
+test('Home landscape loads and button feedback follows reduced motion on pages and dialogs', async ({ page }) => {
+  const sky = await page.locator('.pet-room').evaluate(async room => {
+    const img = new Image();
+    img.src = getComputedStyle(room).backgroundImage.match(/url\("([^"]+)"\)/)[1];
+    await img.decode();
+    return img.naturalWidth;
+  });
+  expect(sky).toBeGreaterThan(0);
+  for (const reduced of [false, true]) {
+    await page.emulateMedia({reducedMotion: reduced ? 'reduce' : 'no-preference'});
+    await page.reload();
+    const feedback = await page.evaluate(() => {
+      const button = document.querySelector('[data-action="feed"]');
+      button.click();
+      const pulse = !!document.querySelector('.tap-pulse');
+      const dialog = document.querySelector('dialog');
+      const pop = dialog.getAnimations({subtree:true}).length > 0;
+      dialog.querySelector('[data-action="close"]').click();
+      document.querySelector('.home-menu [data-page="arcade"]').click();
+      const cards = [...document.querySelectorAll('.game-card')];
+      return {pulse, pop, movingCards:cards.filter(b=>b.getAnimations().length>0).length};
+    });
+    expect(feedback).toEqual({pulse:!reduced, pop:!reduced, movingCards:reduced ? 0 : 6});
+    await expect(page.locator('.tap-pulse')).toHaveCount(0);
+    await expect(page.locator('.game-card')).toHaveCount(6);
+    await page.getByRole('button',{name:'My pet'}).click();
+  }
 });

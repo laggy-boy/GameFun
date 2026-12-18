@@ -5,7 +5,7 @@
   const icon = (name, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const escape = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const read = () => { try { return native ? Android.loadState() : localStorage.getItem('gamefun-v1'); } catch { return ''; } };
-  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget'].includes(state.page) ? state.page : 'pet';
+  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget', 'reader'].includes(state.page) ? state.page : 'pet';
   let visible = !document.hidden, snake = new E.Snake(state.snake), running = false, modal = '', lastSave = 0, lastStep = 0;
   let toastTimeout, casinoResult = '', music = { tracks: [], playing: false, index: 0, volume: 70, revision: -1 };
   let musicQuery = '', musicScroll = 0, filteredTracks = [];
@@ -36,7 +36,7 @@
   }
   function frozen() {
     if (visible && page === 'chat' && !state.afk) return true;
-    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'guess', 'rps', 'casino', 'music', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget'].includes(page) || ['feed', 'tutorial'].includes(modal));
+    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'guess', 'rps', 'casino', 'music', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget', 'reader'].includes(page) || ['feed', 'tutorial'].includes(modal));
   }
   function advance(freeze = frozen()) {
     const before = state.dead;
@@ -80,13 +80,13 @@
   }
   function pet() {
     return `<section class="home-dashboard" aria-label="Shadow status and main menu">
-      <section class="pet-room ${state.sleeping ? 'sleeping' : ''} ${state.dead ? 'dead' : ''}"><div class="pet-meta"><h1>Shadow <span class="small">the cat</span></h1><span id="mood" class="tag">${mood()}</span></div><div class="pet-portrait">${catScene()}</div><p id="quote" class="quote">${quote()}</p><button id="home-song" class="home-song" data-page="music" hidden></button></section>
+      <section class="pet-room ${state.sleeping ? 'sleeping' : ''} ${state.dead ? 'dead' : ''}"><div class="pet-meta"><h1>${icon('terminal')}shadow</h1><span id="mood" class="tag">${mood()}</span></div><div class="pet-portrait">${catScene()}</div><p id="quote" class="quote">${quote()}</p><button id="home-song" class="home-song" data-page="music" hidden></button></section>
       <dl class="status-grid${state.tasks.length ? ' has-task' : ''}">
-        <div><dt>Clock time</dt><dd id="system-clock"></dd></div>
-        <div><dt>Tax in</dt><dd id="tax-clock" class="accent"></dd></div>
-        <div><dt>Hunger</dt><dd id="hunger-number">${state.hunger} / 150</dd><div class="meter" role="meter" aria-label="Hunger" aria-valuemin="0" aria-valuemax="150" aria-valuenow="${state.hunger}"><div id="hunger-meter" style="width:${state.hunger / 1.5}%"></div></div></div>
-        <div><dt id="hunger-caption">${state.deadline ? 'Sleep grace left' : 'Next hunger'}</dt><dd id="hunger-clock"></dd></div>
-        ${state.tasks.length ? `<div class="status-wide"><dt>Task</dt><dd class="task-preview">${escape(state.tasks[0].text)}</dd></div>` : ''}
+        <div><dt>${icon('clock')}Clock time</dt><dd id="system-clock"></dd></div>
+        <div><dt>${icon('tax')}Tax in</dt><dd id="tax-clock" class="accent"></dd></div>
+        <div><dt>${icon('food')}Hunger</dt><dd id="hunger-number">${state.hunger} / 150</dd><div class="meter" role="meter" aria-label="Hunger" aria-valuemin="0" aria-valuemax="150" aria-valuenow="${state.hunger}"><div id="hunger-meter" style="width:${state.hunger / 1.5}%"></div></div></div>
+        <div><dt>${icon('timer')}<span id="hunger-caption">${state.deadline ? 'Sleep grace left' : 'Next hunger'}</span></dt><dd id="hunger-clock"></dd></div>
+        ${state.tasks.length ? `<div class="status-wide"><dt>${icon('check')}Task</dt><dd class="task-preview">${escape(state.tasks[0].text)}</dd></div>` : ''}
       </dl>
       <section class="stock-strip" aria-label="Food inventory">${E.foods.map((f,i) => `<div><span>${i === 2 ? 'Fancy feast' : f.name} <b>×${state.stock[i]}</b></span><small id="food-ready-${i}"></small></div>`).join('')}</section>
       <nav class="home-menu" aria-label="Pet actions and main menu">
@@ -96,8 +96,9 @@
         <button class="menu-button" data-page="arcade">${icon('game')}<span>Arcade</span></button>
         <button class="menu-button" data-page="tasks">${icon('check')}<span>Tasks</span></button>
         <button class="menu-button" data-page="music">${icon('music')}<span>Music</span></button>
-        <button class="menu-button chat-entry" data-page="chat"><span aria-hidden="true">◌</span><span>Chat with Shadow</span></button>
+        <button class="menu-button chat-entry" data-page="chat" aria-label="Chat with Shadow">${icon('chat')}<span>Chat</span></button>
         <button class="menu-button budget-entry" data-page="budget" aria-label="Open budget app">${icon('wallet')}<span>Budget</span></button>
+        <button class="menu-button reader-entry" data-page="reader" aria-label="PDF reader">${icon('book')}<span>PDF</span></button>
       </nav>
     </section>`;
   }
@@ -151,7 +152,7 @@
   }
   function chatPage() {
     const connected = chat.models.includes(chat.model);
-    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Chat with Shadow','Ollama')}<div class="chat-timers" aria-label="Hunger and tax paused while chat is open"><span>Hunger <b id="chat-hunger-clock"></b></span><span>Tax <b id="chat-tax-clock"></b></span><small>Paused while open</small></div><details class="chat-setup" ${chat.models.length ? '' : 'open'}><summary>Ollama connection</summary><label class="small" for="ai-endpoint">LOCAL SERVER ADDRESS</label><div class="form-row"><input type="text" id="ai-endpoint" placeholder="Enter your local server address" value="${escape(chat.endpoint)}" maxlength="200" aria-label="Ollama server address" autocapitalize="none" spellcheck="false" ${chat.busy ? 'disabled' : ''}><button class="btn compact" data-action="ai-connect" ${chat.busy ? 'disabled' : ''}>Connect / refresh</button></div><p class="small">Enter your own Ollama server address. Use the same Wi-Fi as your computer. Connect / refresh starts the connection.</p></details><div class="chat-model"><label class="small" for="ai-model">MODEL</label><select id="ai-model" aria-label="Ollama model" ${chat.busy || !chat.models.length ? 'disabled' : ''}><option value="">Select a model</option>${chat.models.map(m=>`<option value="${escape(m)}" ${m === chat.model ? 'selected' : ''}>${escape(m)}</option>`).join('')}</select><button class="text-button" data-action="ai-clear">Clear chat</button></div><div class="chat-log" role="log" aria-label="Conversation with Shadow" aria-live="polite">${chat.messages.length ? chat.messages.map(m=>`<div class="chat-bubble ${m.role}"><b>${m.role === 'user' ? 'YOU' : 'SHADOW'}</b><p>${escape(m.content)}</p></div>`).join('') : '<p class="chat-empty">Connect to your local Ollama server, choose a model, and say hello. Conversation memory lasts for this visit.</p>'}</div><div class="chat-status"><span id="ai-status" role="status">${escape(chat.error || (chat.busy ? chat.kind === 'models' ? 'Looking for models…' : 'Shadow is thinking…' : connected ? 'Ready · messages go to your configured server.' : 'Not connected. Open Ollama connection to begin.'))}</span>${chat.busy ? '<button data-action="ai-cancel">Cancel</button>' : ''}</div><form id="chat-form" class="form-row"><input type="text" id="chat-input" aria-label="Message to Shadow" placeholder="Say something to Shadow…" maxlength="2000" value="${escape(chat.draft)}" autocomplete="off" ${chat.busy ? 'disabled' : ''}><button class="btn primary" type="submit" ${chat.busy || !connected ? 'disabled' : ''}>Send</button></form>`;
+    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Chat with Shadow')}<div class="chat-setup"><label class="small" for="ai-endpoint">LOCAL SERVER ADDRESS</label><div class="form-row"><input type="text" id="ai-endpoint" placeholder="Enter your local server address" value="${escape(chat.endpoint)}" maxlength="200" aria-label="Ollama server address" autocapitalize="none" spellcheck="false" ${chat.busy ? 'disabled' : ''}><button class="btn compact primary" data-action="ai-connect" ${chat.busy ? 'disabled' : ''}>Connect</button></div></div><div class="chat-model"><label class="small" for="ai-model">MODEL</label><select id="ai-model" aria-label="Ollama model" ${chat.busy || !chat.models.length ? 'disabled' : ''}><option value="">Select a model</option>${chat.models.map(m=>`<option value="${escape(m)}" ${m === chat.model ? 'selected' : ''}>${escape(m)}</option>`).join('')}</select></div><div class="chat-log" role="log" aria-label="Conversation with Shadow" aria-live="polite">${chat.messages.length ? chat.messages.map(m=>`<div class="chat-bubble ${m.role}"><b>${m.role === 'user' ? 'YOU' : 'SHADOW'}</b><p>${escape(m.content)}</p></div>`).join('') : '<div class="chat-empty"><pre aria-hidden="true"> /\\_/\\<br>( ^.^ )<br> &gt; ^ &lt;</pre>Say hello to Shadow</div>'}</div><div class="chat-status"><span id="ai-status" role="status">${escape(chat.error || (chat.busy ? chat.kind === 'models' ? 'Looking for models…' : 'Shadow is thinking…' : ''))}</span>${chat.busy ? '<button data-action="ai-cancel">Cancel</button>' : ''}</div><form id="chat-form" class="form-row"><input type="text" id="chat-input" aria-label="Message to Shadow" placeholder="Say something to Shadow…" maxlength="2000" value="${escape(chat.draft)}" autocomplete="off" ${chat.busy ? 'disabled' : ''}><button class="btn primary" type="submit" ${chat.busy || !connected ? 'disabled' : ''}>Send</button></form>`;
   }
   function connectChat() {
     const endpoint = $('#ai-endpoint').value.trim(); cancelChat(true);
@@ -303,23 +304,61 @@
     list.addEventListener('scroll', () => { musicScroll = list.scrollTop; drawTracks(); });
     drawTracks();
   }
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function reveal(container) {
+    if (reduceMotion.matches || !container.animate) return;
+    const timing = {duration: 190, easing: 'cubic-bezier(.2,.75,.24,1)'};
+    container.animate([{opacity:.35}, {opacity:1}], timing);
+    // Limit the stagger to the visible controls, even in large music libraries.
+    const controls = container.querySelectorAll('button:not(:disabled):not([hidden]):not(.track):not(.hide-track):not([data-budget-remove])');
+    Array.from(controls).slice(0,12).forEach((button,i) => {
+      // Directional controls must keep their full hit area throughout the transition.
+      const frames = button.hasAttribute('data-dir') ? [{opacity:.25},{opacity:1}]
+        : [{opacity:.25, transform:'scale(.93)'}, {opacity:1, transform:'none'}];
+      button.animate(frames,
+        {...timing, delay: Math.min(i,6)*18, fill:'backwards'});
+    });
+  }
+  function press(control, x, y) {
+    if (!control || reduceMotion.matches || !control.animate) return;
+    // Keep feedback visible even when an action immediately rebuilds its button.
+    const box = control.getBoundingClientRect();
+    const pulse = document.createElement('span');
+    pulse.className = 'tap-pulse';
+    pulse.setAttribute('aria-hidden','true');
+    const dialog = control.closest('dialog');
+    const origin = dialog?.getBoundingClientRect();
+    pulse.style.left = (x - (origin?.left || 0) + (dialog?.scrollLeft || 0)) + 'px';
+    pulse.style.top = (y - (origin?.top || 0) + (dialog?.scrollTop || 0)) + 'px';
+    pulse.style.width = Math.min(box.height,box.width,54) + 'px';
+    (dialog || document.body).append(pulse);
+    const animation = pulse.animate([{opacity:.45, transform:'translate(-50%,-50%) scale(.25)'},
+      {opacity:0, transform:'translate(-50%,-50%) scale(1.3)'}], {duration:260, easing:'ease-out'});
+    animation.onfinish = animation.oncancel = () => pulse.remove();
+  }
+  const pressTarget = 'button:enabled, a.brand, summary, #reminders';
   function render() {
     if (state.afk) page = 'afk';
-    const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, quickdraw: quickDrawPage, fishing: fishingPage, cylinder: cylinderPage, coin: coinPage, word: wordPage, tarot: tarotPage, chat: chatPage, budget: budgetPage, tasks: tasksPage, shop: shopPage, music: musicPage };
+    const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, quickdraw: quickDrawPage, fishing: fishingPage, cylinder: cylinderPage, coin: coinPage, word: wordPage, tarot: tarotPage, chat: chatPage, reader: PdfReader.screen, budget: budgetPage, tasks: tasksPage, shop: shopPage, music: musicPage };
+    const opening = $('.shell').dataset.page !== page;
+    if (!opening && page === 'reader') { updateLabels(); return; }
+    if (opening && $('.shell').dataset.page === 'reader') PdfReader.close();
     $('.shell').dataset.page = page;
     $('#main').className = `screen screen-${page}`;
     $('#main').innerHTML = pages[page]();
-    const nav = ['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : ['shop','chat','budget'].includes(page) ? 'pet' : page;
+    const nav = ['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : ['shop','chat','budget','reader'].includes(page) ? 'pet' : page;
     document.querySelectorAll('.bottom-nav button').forEach(b => { b.disabled = state.afk; b.classList.toggle('active', b.dataset.page === nav); if (b.dataset.page === nav) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (page === 'afk') { const leave = $('[data-page="arcade"].back'); if (leave) { leave.disabled = state.afk; leave.textContent = state.afk ? 'End session to return to arcade' : '← Back to arcade'; } }
     if (page === 'snake') { drawSnake(); setupSwipe(); }
     if (page === 'music') setupMusic();
+    if (page === 'reader') PdfReader.mount($('#main'));
     updateLabels();
+    if (opening) reveal($('#main'));
     if (page === 'chat') { const log = $('.chat-log'); log.scrollTop = log.scrollHeight; }
   }
   function updateLabels() {
     $('#balance').textContent = count(state.points);
-    if (page === 'chat') { $('#chat-hunger-clock').textContent = state.dead ? '—' : format((state.deadline || state.nextHunger)-Date.now()); $('#chat-tax-clock').textContent = format(state.nextTax-Date.now()); }
+
     if (page === 'quickdraw') { $('#quick-cooldown').textContent = state.quickDrawReadyAt > Date.now() ? 'Next duel in ' + format(state.quickDrawReadyAt - Date.now()) : 'Duel ready · 1-hour cooldown after each round.'; $('[data-action="quick-start"]').disabled = ['waiting','fire'].includes(quickDraw.phase) || state.quickDrawReadyAt > Date.now(); }
     if (page === 'word') { const w = E.dailyWord(); $('#daily-word').textContent = w.word; $('#word-meaning').textContent = w.meaning; $('#word-example').textContent = w.example; $('#word-date').textContent = new Date().toLocaleDateString([], {year:'numeric',month:'long',day:'numeric'}); }
     if ($('#tax-clock')) $('#tax-clock').textContent = `${page === 'pet' ? '' : 'Tax in '}${format(state.nextTax - Date.now())}`;
@@ -339,7 +378,7 @@
       $('#hunger-number').textContent = `${state.hunger} / 150`;
       $('#hunger-meter').style.width = `${state.hunger / 1.5}%`;
       $('.meter').setAttribute('aria-valuenow', state.hunger);
-      $('#hunger-meter').style.background = state.hunger >= 100 ? 'var(--orange)' : 'var(--lime)';
+      $('#hunger-meter').style.background = state.hunger >= 100 ? 'var(--orange)' : 'var(--accent)';
       $('#hunger-clock').textContent = state.dead ? '—' : format((state.deadline || state.nextHunger) - Date.now());
       $('#hunger-caption').textContent = state.deadline ? 'Sleep grace left' : 'Next hunger';
       state.ready.forEach((at,i) => { $(`#food-ready-${i}`).textContent = at > Date.now() ? format(at-Date.now()) : 'Ready'; });
@@ -350,6 +389,7 @@
     advance(); modal = name;
     $('#dialog-content').innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${title}</h2><button data-action="close" aria-label="Close dialog">×</button></div>${content}`;
     if (!$('#dialog').open) $('#dialog').showModal();
+    reveal($('#dialog-content'));
   }
   function closeDialog() { advance(); if (modal === 'tutorial') state.tutorialDone = true; modal = ''; $('#dialog').close(); if (['quickdraw','fishing'].includes(page)) render(); save(); }
   function feedDialog() {
@@ -357,7 +397,7 @@
     dialog('A little something tasty.', `<p>Hunger: ${state.hunger} / 150${state.hunger === 0 ? ' · Shadow is full right now.' : ''}</p>${foodRows()}<button class="btn full" data-action="shop-from-feed">${icon('bag')} Visit the pantry</button>`, 'feed');
   }
   function about() {
-    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.4</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>When the two-hour tax countdown runs out, shop points reset to zero. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and Budget screens unless AFK is on. Chat pauses both hunger and tax while the app is visible. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress and budget data stay on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
+    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.6</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>When the two-hour tax countdown runs out, shop points reset to zero. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and Budget screens unless AFK is on. Chat pauses both hunger and tax while the app is visible. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress and budget data stay on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
   }
   function tutorial() {
     const steps = [
@@ -372,14 +412,14 @@
   function drawSnake() {
     const canvas = $('#snake-board'); if (!canvas) return;
     const ctx = canvas.getContext('2d'), tile = 32;
-    ctx.fillStyle = '#161c23'; ctx.fillRect(0, 0, 512, 512);
-    ctx.fillStyle = '#252c34';
+    ctx.fillStyle = '#161321'; ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#2b243f';
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { ctx.beginPath(); ctx.arc(x * tile + 16, y * tile + 16, 1.5, 0, Math.PI * 2); ctx.fill(); }
-    snake.body.forEach((p, i) => { ctx.fillStyle = i ? '#99bb6c' : '#d3f988'; ctx.beginPath(); ctx.roundRect(p.x * tile + 2, p.y * tile + 2, 28, 28, i ? 7 : 9); ctx.fill(); });
-    const head = snake.body[0]; ctx.fillStyle = '#263321';
+    snake.body.forEach((p, i) => { ctx.fillStyle = i ? '#9570e4' : '#ddc6ff'; ctx.beginPath(); ctx.roundRect(p.x * tile + 2, p.y * tile + 2, 28, 28, i ? 7 : 9); ctx.fill(); });
+    const head = snake.body[0]; ctx.fillStyle = '#241336';
     if (snake.dir.x) { const x = head.x * tile + (snake.dir.x > 0 ? 23 : 9); ctx.fillRect(x, head.y * tile + 8, 4, 4); ctx.fillRect(x, head.y * tile + 21, 4, 4); }
     else { const y = head.y * tile + (snake.dir.y > 0 ? 23 : 9); ctx.fillRect(head.x * tile + 8, y, 4, 4); ctx.fillRect(head.x * tile + 21, y, 4, 4); }
-    if (snake.apple) { ctx.fillStyle = '#ffac85'; ctx.beginPath(); ctx.arc(snake.apple.x * tile + 16, snake.apple.y * tile + 17, 10, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#d3f988'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(snake.apple.x * tile + 16, snake.apple.y * tile + 9); ctx.lineTo(snake.apple.x * tile + 20, snake.apple.y * tile + 5); ctx.stroke(); }
+    if (snake.apple) { ctx.fillStyle = '#ffac85'; ctx.beginPath(); ctx.arc(snake.apple.x * tile + 16, snake.apple.y * tile + 17, 10, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#ddc6ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(snake.apple.x * tile + 16, snake.apple.y * tile + 9); ctx.lineTo(snake.apple.x * tile + 20, snake.apple.y * tile + 5); ctx.stroke(); }
   }
   function setupSwipe() {
     const board = $('#snake-board'); let from = null;
@@ -392,11 +432,16 @@
   }
   document.addEventListener('pointerdown', ev => {
     if (ev.button !== 0 || !ev.isPrimary) return;
+    press(ev.target.closest(pressTarget),ev.clientX,ev.clientY);
     if (ev.target.closest('[data-action="quick-shoot"]')) { ev.preventDefault(); quickShot(); }
     if (ev.target.closest('[data-action="fish-reel"]')) { ev.preventDefault(); fishReel(); }
   });
   document.addEventListener('click', ev => {
     const el = ev.target.closest('button, a'); if (!el) return;
+    if (ev.detail === 0 && el.matches(pressTarget)) {
+      const box = el.getBoundingClientRect();
+      press(el,box.left+box.width/2,box.top+box.height/2);
+    }
     advance();
     if (el.dataset.page) { go(el.dataset.page); return; }
     if (el.classList.contains('brand')) { ev.preventDefault(); go('pet'); return; }
@@ -429,8 +474,8 @@
     }
     switch (el.dataset.action) {
       case 'budget-goal': case 'budget-add': case 'budget-subtract': case 'budget-item': budgetDialog(el.dataset.action); break;
-      case 'arcade-prev': arcadeTab = 0; render(); break;
-      case 'arcade-next': arcadeTab = 1; render(); break;
+      case 'arcade-prev': arcadeTab = 0; render(); reveal($('.game-grid')); break;
+      case 'arcade-next': arcadeTab = 1; render(); reveal($('.game-grid')); break;
       case 'fish-cast': fishing.start(performance.now()); render(); break;
       case 'fish-reel': if (ev.detail === 0) fishReel(); break;
       case 'cylinder-start': E.startCylinder(state); render(); save(); break;
@@ -444,7 +489,7 @@
         if (tarotBusy) break; tarotBusy = true; render();
         tarotTimer = setTimeout(() => { tarot = E.drawTarot(); tarotBusy = false; if (page === 'tarot') render(); },700); break;
       case 'ai-connect': connectChat(); break;
-      case 'ai-clear': cancelChat(true); render(); break;
+
       case 'ai-cancel': cancelChat(); chat.error = 'Request cancelled.'; render(); break;
       case 'feed': feedDialog(); break;
       case 'close': closeDialog(); break;
@@ -508,10 +553,10 @@
     if (ev.code === 'Space') { ev.preventDefault(); if (running) { running = false; render(); save(); } else $('[data-action="snake-start"]')?.click(); }
   });
   window.GameFunLifecycle = active => {
-    if (!active) { advance(); visible = false; running = false; cancelRounds(); if (page === 'chat') { cancelChat(); chat.error = 'Request cancelled while the app was away.'; } save(); }
+    if (!active) { PdfReader.pause(); advance(); visible = false; running = false; cancelRounds(); if (page === 'chat') { cancelChat(); chat.error = 'Request cancelled while the app was away.'; } save(); }
     else { advance(false); visible = true; refreshMusic(); render(); if (modal === 'feed') feedDialog(); save(); }
   };
-  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (state.afk) { toast('End AFK session before switching screens.'); return true; } if (page !== 'pet') { go(['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
+  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (state.afk) { toast('End AFK session before switching screens.'); return true; } if (page === 'reader' && PdfReader.back()) return true; if (page !== 'pet') { go(['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
   window.NativeMessage = text => { toast(text); refreshMusic(); if (page === 'music') render(); };
   document.addEventListener('visibilitychange', () => window.GameFunLifecycle(!document.hidden));
   window.addEventListener('pagehide', () => window.GameFunLifecycle(false));
