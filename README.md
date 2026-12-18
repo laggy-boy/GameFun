@@ -1,6 +1,6 @@
 # Shadow the Cat
 
-Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.6**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.7**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
 - Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, against a purple mountain sky.
 - Purple controls respond to taps. Screens and dialogs animate as they open. Reduced motion turns off these effects.
@@ -8,7 +8,7 @@ Previously GameFun. A virtual pet, a little arcade, and a companion for your eve
 - Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
 - Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, points-only Roulette, Quick Draw reaction duels, Coin Flip, Cylinder Roulette, Fishing, Word of the Day, and Tarot. The eleven activities use two compact arcade pages.
 - A ten-item task list with completion tracking.
-- Budget: a PHP savings goal, balance, missing amount, and a to-buy list with exact totals and item removal. Saved locally across restarts and kept separate from shop points.
+- Budget: a PHP savings goal, balance, missing amount, and an editable shopping list with exact totals and transaction history. Saved locally across restarts and kept separate from shop points.
 - Home displays the next task only while one exists, with no completed count or empty placeholder. Snake uses Up above Left/Down/Right; every arrow maps to its displayed direction.
 - Device MP3 scanning, recursive scans of selected folders, file imports with no 50-track cap, and search across your entire music library.
 - Hide/unhide music files without changing or deleting them. Hidden choices persist across restarts and scans; playback skips hidden tracks. Volume controls, looping, background playback, and media notification controls.
@@ -19,7 +19,7 @@ Previously GameFun. A virtual pet, a little arcade, and a companion for your eve
 
 ## Install or upgrade
 
-Install `release/Shadow-the-Cat-v4.0.6.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.6 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/Shadow-the-Cat-v4.0.7.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.7 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
 
 ## PDF reader
 
@@ -27,7 +27,13 @@ Select **PDF → Open PDF** on Home. The reader renders original pages and pictu
 
 The reader keeps local copies in IndexedDB, grouped by file contents. **PDF history** returns to your list and each item remembers the last page you opened. Choose **Remove**, then **Confirm** to remove the stored copy. The original is untouched. Clearing app data or uninstalling deletes saved copies.
 
-**Read aloud** uses your device's speech engine and continues across pages. Text view follows the current word when the voice supplies timing, or the current passage otherwise. Narration pauses when you leave the app and ends on a page without selectable text or at the end of the document. Use an installed offline voice for offline playback. PDF contents are separate from Ollama chat.
+**Read aloud** uses your device's speech engine and continues across pages. Page and Text views highlight the current word when the voice supplies timing, or the current passage otherwise. Narration pauses when you leave the app and ends on a page without selectable text or at the end of the document. Use an installed offline voice for offline playback. Word placement depends on how the PDF encodes its text.
+
+### Ask Shadow
+
+Connect to a server and select a model in **Chat with Shadow**, then open a PDF and tap **Ask Shadow**. Choose a tool or select **Ask a question** and type your question. Tap **Ask** to send your request and extracted text to the selected Ollama server. **Current page** uses the visible page. Other tools read the document in sections when necessary and skip pages without selectable text. Check answers against the source, especially when a PDF has complex layouts.
+
+The app keeps up to 12 exchanges for each saved PDF on this device. Follow-up questions include excerpts from recent exchanges about that PDF. **Clear history** removes the conversation. Removing the stored PDF also removes its conversation. Regular chat stays separate.
 
 ## Chat with Shadow
 
@@ -39,9 +45,11 @@ The app uses [Ollama’s model-list API](https://docs.ollama.com/api/tags) and [
 
 While the chat screen is visible, hunger and tax countdowns pause, including during model loading and replies. Leaving chat resumes them; background time still counts. Food cooldowns and Quick Draw cooldowns continue normally. Any tax already due is processed before the chat pause begins.
 
-Only loopback and private IPv4 addresses are accepted. Connections are made natively, never through a remotely navigable WebView. Requests are cancellable, have a 2 MB response limit and a two-minute timeout, and redirects are blocked. The WebView’s `connect-src 'none'` policy stays in place. Chat messages go to the server you explicitly select. Conversation history lasts only for the current chat visit and is cleared when you leave; only the address and selected model are saved. Shadow’s AI can return text and cannot modify points, tasks, files, or pet state.
+Only loopback and private IPv4 addresses are accepted. Connections are made natively, never through a remotely navigable WebView. Requests are cancellable, have a 2 MB response limit and a two-minute timeout, and redirects are blocked. The WebView’s `connect-src 'none'` policy stays in place. Chat messages go to the server you explicitly select. Regular chat history clears when you leave. The address and model are saved for both features. Shadow’s AI can return text and cannot modify points, tasks, files, or pet state.
 
 ## Music discovery
+
+Drag the position slider between elapsed time and track length to seek while playing or paused. The volume slider controls loudness independently.
 
 Use **Scan device** to list all MP3s available in Android’s shared media library, including accessible SD-card volumes. The first scan requests audio access (`READ_MEDIA_AUDIO` on Android 13+, storage-read permission on older Android versions). There is no `IS_MUSIC` filter, so recordings and other MP3 audio are included too.
 
@@ -88,7 +96,7 @@ The browser preview is at `http://127.0.0.1:4173`. Native music scanning, permis
 
 ## Budget
 
-Open **Budget** from Home to set a PHP goal, add savings, subtract savings, and maintain a to-buy list. The Missing amount is the goal minus savings, floored at zero. Removing a list item does not deduct savings. The to-buy total is independent of your savings goal and game shop points.
+Open **Budget** from Home to set a PHP goal, add savings, subtract savings, and maintain a to-buy list. The Missing amount is the goal minus savings, floored at zero. Choose **Edit** next to an item. **Edit value** changes its price. **Mark as done** subtracts the price from savings and removes the item if you have enough saved. **Remove** deletes just the item. **History** shows up to 1,000 deposits, withdrawals and purchases with dates, times and resulting balances. The to-buy total is independent of your savings goal and game shop points.
 
 Amounts allow up to two decimal places, entered without commas, and are stored as integer centavos to avoid rounding drift. Individual amounts, the goal, and the savings balance are limited to PHP 1,000,000,000; savings cannot go negative. The list supports 100 items, with names up to 120 characters, and scrolls within its own panel. Budget state saves on this device and is not part of the Ollama chat history. Hunger pauses while Budget is visible; the tax countdown continues and never resets your budget.
 

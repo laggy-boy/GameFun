@@ -12,7 +12,7 @@
   ];
   const BUDGET_LIMIT = 100000000000, BUDGET_ITEMS = 100;
   const validMoney = n => Number.isSafeInteger(n) && n >= 0 && n <= BUDGET_LIMIT;
-  const emptyBudget = () => ({goal:0,balance:0,items:[]});
+  const emptyBudget = () => ({goal:0,balance:0,items:[],history:[]});
   function create(now = Date.now()) {
     return { schema: 1, points: 0, hunger: 0, stock: [2, 0, 0], ready: [0, 0, 0],
       nextHunger: now + HUNGER_INTERVAL, nextTax: now + 2 * HOUR, lastSeen: now,
@@ -48,6 +48,11 @@
       if (b && typeof b === 'object') {
         result.budget.goal = validMoney(b.goal) ? b.goal : 0;
         result.budget.balance = validMoney(b.balance) ? b.balance : 0;
+        result.budget.history = (Array.isArray(b.history) ? b.history : []).filter(t=>
+          t && ['deposit','withdrawal','purchase'].includes(t.kind) && validMoney(t.cents) &&
+          validMoney(t.balance) && typeof t.name==='string' && t.name.length<=120 &&
+          Number.isSafeInteger(t.at) && t.at>0 && t.at<=8640000000000000
+        ).slice(0,1000).map(({kind,cents,name,balance,at})=>({kind,cents,name,balance,at}));
         result.budget.items = (Array.isArray(b.items) ? b.items : []).filter(item => {
           if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 80 || ids.has(item.id) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 120 || !validMoney(item.price)) return false;
           ids.add(item.id); return true;
@@ -205,12 +210,36 @@
     if (cents === null) return 'Enter PHP 0 to 1,000,000,000 with up to 2 decimal places.';
     s.budget.goal = cents; return null;
   }
+  function record(budget,kind,cents,name='') {
+    budget.history.unshift({kind,cents,name,balance:budget.balance,at:Date.now()});
+    budget.history.length = Math.min(budget.history.length,1000);
+  }
+  function editBudgetItem(s,id,value) {
+    const item = s.budget.items.find(i=>i.id===id);
+    if (!item) return 'This item is no longer on your list.';
+    const price = parseBudgetAmount(value);
+    if (price===null) return 'Enter a price with up to 2 decimal places.';
+    item.price = price;
+    return null;
+  }
+  function purchase(s,id) {
+    const b = s.budget;
+    const item = b.items.find(i=>i.id===id);
+    if (!item) return 'This item is no longer on your list.';
+    if (item.price>b.balance) return 'Not enough savings. Add savings or edit the price.';
+    b.balance -= item.price;
+    removeBudgetItem(s,id);
+    record(b,'purchase',item.price,item.name);
+    return null;
+  }
   function changeSavings(s, value, subtract = false) {
     const cents = parseBudgetAmount(value);
     if (cents === null) return 'Enter a positive amount with up to 2 decimal places.';
     const balance = s.budget.balance + (subtract ? -cents : cents);
     if (!validMoney(balance)) return 'Savings must stay between PHP 0 and PHP 1,000,000,000.';
-    s.budget.balance = balance; return null;
+    s.budget.balance = balance;
+    if (cents) record(s.budget,subtract?'withdrawal':'deposit',cents);
+    return null;
   }
   function addBudgetItem(s, name, value, id = Date.now() + '-' + Math.random().toString(36).slice(2)) {
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) return 'Enter an item name of 1 to 120 characters.';
@@ -632,5 +661,5 @@
     }
     save() { return { body: this.body, dir: this.dir, apple: this.apple, score: this.score, over: this.over }; }
   }
-  return { HOUR, MINUTE, HUNGER_INTERVAL, BUDGET_LIMIT, BUDGET_ITEMS, parseBudgetAmount, setBudgetGoal, changeSavings, addBudgetItem, removeBudgetItem, budgetTotal, startQuickDraw, finishQuickDraw, startCylinder, inspectCylinder, pullCylinder, quitCylinder, Fishing, fishingReward, coinFlip, dailyWord, drawTarot, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, quickDrawReward, QuickDraw, Snake };
+  return { HOUR, MINUTE, HUNGER_INTERVAL, BUDGET_LIMIT, BUDGET_ITEMS, parseBudgetAmount, setBudgetGoal, changeSavings, addBudgetItem, editBudgetItem, purchase, removeBudgetItem, budgetTotal, startQuickDraw, finishQuickDraw, startCylinder, inspectCylinder, pullCylinder, quitCylinder, Fishing, fishingReward, coinFlip, dailyWord, drawTarot, foods, create, load, advance, addPoints, feed, buy, sleep, revive, afk, maximumCasinoBet, casino, startGuess, guessNumber, startRps, rpsResult, playRps, quickDrawReward, QuickDraw, Snake };
 });

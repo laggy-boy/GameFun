@@ -172,6 +172,7 @@
     render(); Android.ollamaChat(chat.endpoint,chat.model,messages,chat.request);
   }
   window.NativeAIReply = (id, raw) => {
+    if (id.startsWith('pdf-')) { PdfAssistant.receive(id,raw); return; }
     if (page !== 'chat' || id !== chat.request || !chat.busy) return;
     advance();
     try {
@@ -230,26 +231,55 @@
   }
   const amount = cents => (cents / 100).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
   const money = cents => `PHP ${amount(cents)}`;
+  let editingId = null;
+  function itemMenu(id) {
+    const item = state.budget.items.find(i=>i.id===id);
+    if (!item) return;
+    editingId = id;
+    dialog('Edit item',`<h3 class="item-name">${escape(item.name)}</h3>
+      <p class="item-cost">${money(item.price)}</p>
+      <button class="btn full" data-action="budget-price">Edit value</button>
+      <button class="btn full primary" data-action="budget-done">Mark as done</button>
+      <p class="small">Mark as done deducts ${money(item.price)} from savings.</p>
+      <p id="budget-error" class="budget-error" role="alert"></p>
+      <button class="btn full" data-action="budget-remove">Remove</button>
+      <p class="small">Remove leaves savings unchanged.</p>`,'budget-edit');
+  }
+  function budgetHistory() {
+    const rows = state.budget.history;
+    const date = new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    dialog('Budget history',`<div class="transactions">${rows.length ? rows.map(t=>
+      `<div class="transaction"><div><b>${t.kind==='purchase' ? 'Purchase · '+escape(t.name) : t.kind==='deposit' ? 'Deposit' : 'Withdrawal'}</b>
+        <strong class="${t.kind==='deposit'?'credit':'debit'}">${t.kind==='deposit'?'+':'−'}${money(t.cents)}</strong></div>
+        <div><time>${date.format(t.at)}</time><span>Balance ${money(t.balance)}</span></div></div>`).join('') :
+      '<p>Deposits, withdrawals and completed purchases will appear here.</p>'}</div>
+      <p class="small">Latest 1,000 transactions on this device.</p>`,'budget-history');
+    $('#dialog').scrollTop = 0;
+  }
+  const sizeAmount = n=>amount(n).length>12?'long-amount':amount(n).length>9?'medium-amount':'';
   function budgetPage() {
     const b = state.budget;
-    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Budget','Philippine peso')}<section class="budget-summary" aria-label="Savings summary"><div><span>GOAL · PHP</span><b id="budget-goal">${amount(b.goal)}</b></div><div><span>SAVINGS · PHP</span><b id="budget-balance">${amount(b.balance)}</b></div><p>Missing <strong id="budget-missing">${money(Math.max(0,b.goal-b.balance))}</strong></p></section><nav class="budget-actions" aria-label="Budget actions"><button class="btn compact" data-action="budget-goal" aria-label="Set savings goal">Set goal</button><button class="btn compact" data-action="budget-add" aria-label="Add savings">+ Savings</button><button class="btn compact" data-action="budget-subtract" aria-label="Subtract savings">− Savings</button><button class="btn compact primary" data-action="budget-item" aria-label="Add budget item">+ Item</button></nav><div class="budget-list-head"><h2>To buy <span class="small">${b.items.length} / ${E.BUDGET_ITEMS}</span></h2><span>Total <b id="budget-total">${money(E.budgetTotal(state))}</b></span></div><div class="budget-items scroll-panel" aria-label="To-buy list">${b.items.length ? b.items.map(item=>`<div class="budget-item"><p title="${escape(item.name)}">${escape(item.name)}</p><span>${money(item.price)}</span><button class="delete" data-budget-remove="${escape(item.id)}" aria-label="Remove budget item ${escape(item.name)}">×</button></div>`).join('') : `<div class="empty">${icon('wallet')}<h2>Your list is empty</h2><p>Add something you’re saving for.</p></div>`}</div><div class="note budget-note">Saved on this device. Separate from shop points; list items do not change savings.<br>Hunger pauses here. <span id="tax-clock"></span>.</div>`;
+    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Budget','<button class="btn compact" data-action="budget-history">History</button>')}<section class="budget-summary" aria-label="Savings summary"><div><span>GOAL · PHP</span><b id="budget-goal" class="${sizeAmount(b.goal)}">${amount(b.goal)}</b></div><div><span>SAVINGS · PHP</span><b id="budget-balance" class="${sizeAmount(b.balance)}">${amount(b.balance)}</b></div><p>Missing <strong id="budget-missing">${money(Math.max(0,b.goal-b.balance))}</strong></p></section><nav class="budget-actions" aria-label="Budget actions"><button class="btn compact" data-action="budget-goal" aria-label="Set savings goal">Set goal</button><button class="btn compact" data-action="budget-add" aria-label="Add savings">+ Savings</button><button class="btn compact" data-action="budget-subtract" aria-label="Subtract savings">− Savings</button><button class="btn compact primary" data-action="budget-item" aria-label="Add budget item">+ Item</button></nav><div class="budget-list-head"><h2>To buy <span class="small">${b.items.length} / ${E.BUDGET_ITEMS}</span></h2><span>Total <b id="budget-total">${money(E.budgetTotal(state))}</b></span></div><div class="budget-items scroll-panel" aria-label="To-buy list">${b.items.length ? b.items.map(item=>`<div class="budget-item"><p title="${escape(item.name)}">${escape(item.name)}</p><span>${money(item.price)}</span><button class="edit-item" data-budget-edit="${escape(item.id)}" aria-label="Edit budget item ${escape(item.name)}">Edit</button></div>`).join('') : `<div class="empty">${icon('wallet')}<h2>Your list is empty</h2><p>Add something you’re saving for.</p></div>`}</div><div class="note budget-note">Savings are separate from shop points. <span id="tax-clock"></span>.</div>`;
   }
   function budgetDialog(mode) {
     const config = {
       'budget-goal':['Set savings goal','Goal balance (PHP)','Save goal'],
       'budget-add':['Add savings','Amount to add (PHP)','Add savings'],
       'budget-subtract':['Subtract savings','Amount to subtract (PHP)','Subtract savings'],
+      'budget-price':['Edit value','New price (PHP)','Save price'],
       'budget-item':['Add to your list','Item price (PHP)','Add item']
     }[mode];
     if (!config) return;
-    dialog(config[0],`<form id="budget-form">${mode === 'budget-item' ? '<label for="budget-name">Item name</label><input id="budget-name" type="text" maxlength="120" autocomplete="off" aria-label="Budget item name">' : ''}<label for="budget-amount">${config[1]}</label><input id="budget-amount" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="0.00" value="${mode === 'budget-goal' ? (state.budget.goal/100).toFixed(2) : ''}" aria-label="${config[1]}"><p class="small">Use numbers without commas, with up to 2 decimal places.</p><p id="budget-error" class="budget-error" role="alert"></p><button class="btn primary full" type="submit">${config[2]}</button></form>`,mode);
+    const editing = state.budget.items.find(i=>i.id===editingId);
+    if (mode==='budget-price' && !editing) return;
+    dialog(config[0],`<form id="budget-form">${mode === 'budget-item' ? '<label for="budget-name">Item name</label><input id="budget-name" type="text" maxlength="120" autocomplete="off" aria-label="Budget item name">' : ''}<label for="budget-amount">${config[1]}</label><input id="budget-amount" type="text" inputmode="decimal" maxlength="16" autocomplete="off" placeholder="0.00" value="${mode==='budget-price' ? (editing.price/100).toFixed(2) : mode === 'budget-goal' ? (state.budget.goal/100).toFixed(2) : ''}" aria-label="${config[1]}"><p class="small">Use numbers without commas, with up to 2 decimal places.</p><p id="budget-error" class="budget-error" role="alert"></p><button class="btn primary full" type="submit">${config[2]}</button></form>`,mode);
     $(mode === 'budget-item' ? '#budget-name' : '#budget-amount').focus();
   }
   function submitBudget() {
-    if (!$('#dialog').open || !['budget-goal','budget-add','budget-subtract','budget-item'].includes(modal)) return;
+    if (!$('#dialog').open || !['budget-goal','budget-add','budget-subtract','budget-item','budget-price'].includes(modal)) return;
     const value = $('#budget-amount').value;
     advance();
-    const error = modal === 'budget-goal' ? E.setBudgetGoal(state,value) : modal === 'budget-item' ? E.addBudgetItem(state,$('#budget-name').value,value) : E.changeSavings(state,value,modal === 'budget-subtract');
+    const error = modal==='budget-price' ? E.editBudgetItem(state,editingId,value) : modal === 'budget-goal' ? E.setBudgetGoal(state,value) : modal === 'budget-item' ? E.addBudgetItem(state,$('#budget-name').value,value) : E.changeSavings(state,value,modal === 'budget-subtract');
     if (error) { $('#budget-error').textContent = error; return; }
     closeDialog(); render(); save(); toast('Budget saved on this device.');
   }
@@ -276,10 +306,56 @@
     const total = musicShowHidden ? hidden : music.tracks.length-hidden;
     return `<span id="track-count">${count(total)} ${musicShowHidden ? 'hidden' : 'tracks · no limit'}</span><button class="hidden-toggle" data-action="toggle-hidden" aria-pressed="${musicShowHidden}" aria-label="${musicShowHidden ? 'Show visible music files' : 'Show hidden music files'}">${musicShowHidden ? 'All tracks' : `Hidden (${hidden})`}</button>`;
   }
+  function songTime(ms) {
+    const s=Math.floor(ms/1000);
+    return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  }
+  let scrubbing = false, songClock, holdUntil = 0;
+  function drawSeek() {
+    const slider = $('#music-seek');
+    if (!slider || scrubbing) return;
+    const current = music.tracks[music.index];
+    const valid = songClock && current && !current.hidden && current.uri===songClock.uri;
+    const duration = valid ? songClock.duration : 0;
+    const time = valid ? songClock.position+(songClock.playing ? performance.now()-songClock.at : 0) : 0;
+    const position = duration ? Math.min(duration,Math.max(0,time)) : 0;
+    slider.disabled = !duration;
+    slider.max = duration || 1;
+    slider.value = Math.floor(position);
+    $('#song-position').textContent = songTime(position);
+    $('#song-length').textContent = songTime(duration);
+    slider.setAttribute('aria-valuetext',songTime(position)+' of '+songTime(duration));
+  }
+  window.NativeSongTime = (uri,position,duration,playing)=>{
+    if (page!=='music' || scrubbing || (songClock?.uri===uri && performance.now()<holdUntil)) return;
+    songClock = {uri,position,duration,playing,at:performance.now()};
+    drawSeek();
+  };
+  function setupSeek() {
+    const slider = $('#music-seek');
+    scrubbing = false;
+    drawSeek();
+    if (native) Android.musicTime?.();
+    slider.oninput = ()=>{
+      scrubbing=true;
+      $('#song-position').textContent=songTime(+slider.value);
+      slider.setAttribute('aria-valuetext',songTime(+slider.value)+' of '+songTime(+slider.max));
+    };
+    slider.onchange = ()=>{
+      scrubbing=false;
+      if (!songClock || songClock.uri!==music.tracks[music.index]?.uri) return;
+      songClock.position=+slider.value;
+      songClock.at=performance.now();
+      holdUntil=songClock.at+450;
+      if (native) Android.seekMusic?.(songClock.uri,songClock.position);
+    };
+    slider.onpointercancel=()=>{scrubbing=false;};
+  }
+  setInterval(()=>{ if (visible && page==='music' && songClock?.playing) drawSeek(); },100);
   function musicPage() {
     const selected = music.tracks[music.index];
     const title = selected && !selected.hidden ? selected.title : 'Choose your music';
-    return `${heading('Music',musicLibraryControls())}<div class="now-playing"><div class="record ${music.playing ? 'playing' : ''}">${icon('music')}</div><div class="music-title"><h2 id="music-title">${escape(title)}</h2><p id="music-sub" class="small">${music.playing ? 'Playing · current track loops' : 'Local music · background playback'}</p></div></div><div class="music-controls"><button data-music="previous" aria-label="Previous track">‹</button><button class="play" id="music-toggle" data-music="toggle" aria-label="Play or pause">${icon(music.playing ? 'pause' : 'play')}</button><button data-music="next" aria-label="Next track">›</button><button data-music="stop" aria-label="Stop playback">□</button></div><label class="volume">VOL <input id="volume" type="range" min="0" max="100" value="${music.volume}" aria-label="Music volume"><span id="volume-number">${music.volume}%</span></label><div class="scan-actions"><button class="btn compact primary" data-action="scan-music" aria-label="Scan device for MP3s" ${music.scanning ? 'disabled' : ''}>${music.scanning ? 'Scanning…' : 'Scan device'}</button><button class="btn compact" data-action="pick-folder" aria-label="Scan a folder" ${music.scanning ? 'disabled' : ''}>Folder</button><button class="btn compact" data-action="pick-music" aria-label="Add music files" ${music.scanning ? 'disabled' : ''}>＋ Files</button></div><input id="music-search" type="search" placeholder="Search every track…" value="${escape(musicQuery)}" aria-label="Search all music tracks" autocomplete="off"><p id="music-found" class="small"></p><div id="music-tracks" role="list" tabindex="0" aria-label="Music library"><div id="track-spacer"></div></div><div class="note music-note" id="music-note" role="status">${escape(music.error || music.notice || (native ? 'Device scan finds shared MP3s. Use Folder for missing files and subfolders.' : 'Music scanning and playback are available in the Android app.'))}</div>`;
+    return `${heading('Music',musicLibraryControls())}<div class="now-playing"><div class="record ${music.playing ? 'playing' : ''}">${icon('music')}</div><div class="music-title"><h2 id="music-title">${escape(title)}</h2><p id="music-sub" class="small">${music.playing ? 'Playing · current track loops' : 'Local music · background playback'}</p></div></div><div class="song-timeline"><span id="song-position">0:00</span><input id="music-seek" aria-label="Song position" type="range" min="0" max="1" step="1" value="0" disabled><span id="song-length">0:00</span></div><div class="music-controls"><button data-music="previous" aria-label="Previous track">‹</button><button class="play" id="music-toggle" data-music="toggle" aria-label="Play or pause">${icon(music.playing ? 'pause' : 'play')}</button><button data-music="next" aria-label="Next track">›</button><button data-music="stop" aria-label="Stop playback">□</button></div><label class="volume">VOL <input id="volume" type="range" min="0" max="100" value="${music.volume}" aria-label="Music volume"><span id="volume-number">${music.volume}%</span></label><div class="scan-actions"><button class="btn compact primary" data-action="scan-music" aria-label="Scan device for MP3s" ${music.scanning ? 'disabled' : ''}>${music.scanning ? 'Scanning…' : 'Scan device'}</button><button class="btn compact" data-action="pick-folder" aria-label="Scan a folder" ${music.scanning ? 'disabled' : ''}>Folder</button><button class="btn compact" data-action="pick-music" aria-label="Add music files" ${music.scanning ? 'disabled' : ''}>＋ Files</button></div><input id="music-search" type="search" placeholder="Search every track…" value="${escape(musicQuery)}" aria-label="Search all music tracks" autocomplete="off"><p id="music-found" class="small"></p><div id="music-tracks" role="list" tabindex="0" aria-label="Music library"><div id="track-spacer"></div></div><div class="note music-note" id="music-note" role="status">${escape(music.error || music.notice || (native ? 'Device scan finds shared MP3s. Use Folder for missing files and subfolders.' : 'Music scanning and playback are available in the Android app.'))}</div>`;
   }
   function filterMusic() {
     const query = musicQuery.toLocaleLowerCase();
@@ -297,6 +373,7 @@
     }).join('');
   }
   function setupMusic() {
+    setupSeek();
     filterMusic();
     const list = $('#music-tracks');
     $('#track-spacer').style.height = `${filteredTracks.length * 56}px`;
@@ -310,7 +387,7 @@
     const timing = {duration: 190, easing: 'cubic-bezier(.2,.75,.24,1)'};
     container.animate([{opacity:.35}, {opacity:1}], timing);
     // Limit the stagger to the visible controls, even in large music libraries.
-    const controls = container.querySelectorAll('button:not(:disabled):not([hidden]):not(.track):not(.hide-track):not([data-budget-remove])');
+    const controls = container.querySelectorAll('button:not(:disabled):not([hidden]):not(.track):not(.hide-track):not([data-budget-edit])');
     Array.from(controls).slice(0,12).forEach((button,i) => {
       // Directional controls must keep their full hit area throughout the transition.
       const frames = button.hasAttribute('data-dir') ? [{opacity:.25},{opacity:1}]
@@ -351,7 +428,7 @@
     if (page === 'afk') { const leave = $('[data-page="arcade"].back'); if (leave) { leave.disabled = state.afk; leave.textContent = state.afk ? 'End session to return to arcade' : '← Back to arcade'; } }
     if (page === 'snake') { drawSnake(); setupSwipe(); }
     if (page === 'music') setupMusic();
-    if (page === 'reader') PdfReader.mount($('#main'));
+    if (page === 'reader') PdfReader.mount($('#main'),()=>({endpoint:state.ollamaEndpoint,model:state.ollamaModel}));
     updateLabels();
     if (opening) reveal($('#main'));
     if (page === 'chat') { const log = $('.chat-log'); log.scrollTop = log.scrollHeight; }
@@ -397,7 +474,7 @@
     dialog('A little something tasty.', `<p>Hunger: ${state.hunger} / 150${state.hunger === 0 ? ' · Shadow is full right now.' : ''}</p>${foodRows()}<button class="btn full" data-action="shop-from-feed">${icon('bag')} Visit the pantry</button>`, 'feed');
   }
   function about() {
-    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.6</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>When the two-hour tax countdown runs out, shop points reset to zero. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and Budget screens unless AFK is on. Chat pauses both hunger and tax while the app is visible. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress and budget data stay on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
+    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.7</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>When the two-hour tax countdown runs out, shop points reset to zero. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and Budget screens unless AFK is on. Chat pauses both hunger and tax while the app is visible. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress and budget data stay on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
   }
   function tutorial() {
     const steps = [
@@ -446,7 +523,7 @@
     if (el.dataset.page) { go(el.dataset.page); return; }
     if (el.classList.contains('brand')) { ev.preventDefault(); go('pet'); return; }
     if (el.dataset.dir) { const [x, y] = el.dataset.dir.split(',').map(Number); snake.steer(x, y); return; }
-    if (el.dataset.budgetRemove !== undefined) { if (E.removeBudgetItem(state,el.dataset.budgetRemove)) { render(); save(); } return; }
+    if (el.dataset.budgetEdit !== undefined) { itemMenu(el.dataset.budgetEdit); return; }
     if (el.dataset.buy !== undefined) { const error = E.buy(state, +el.dataset.buy); toast(error || 'Added to your pantry. Shadow approves.'); render(); save(); return; }
     if (el.dataset.feed !== undefined) { const error = E.feed(state, +el.dataset.feed); if (error) toast(error); else { closeDialog(); toast('Nom nom nom. A very happy cat.'); render(); } save(); return; }
     if (el.dataset.complete || el.dataset.delete) {
@@ -473,6 +550,17 @@
       Android.music(el.dataset.music, 0); setTimeout(() => { refreshMusic(); render(); }, 400); return;
     }
     switch (el.dataset.action) {
+      case 'budget-history': budgetHistory(); break;
+      case 'budget-price': if (modal==='budget-edit') budgetDialog('budget-price'); break;
+      case 'budget-remove': case 'budget-done': {
+        if (modal!=='budget-edit' || !$('#dialog').open) return;
+        if (el.dataset.action==='budget-done') {
+          const error = E.purchase(state,editingId);
+          if (error) { $('#budget-error').textContent = error; return; }
+        } else E.removeBudgetItem(state,editingId);
+        editingId=null;
+        closeDialog(); render(); save(); break;
+      }
       case 'budget-goal': case 'budget-add': case 'budget-subtract': case 'budget-item': budgetDialog(el.dataset.action); break;
       case 'arcade-prev': arcadeTab = 0; render(); reveal($('.game-grid')); break;
       case 'arcade-next': arcadeTab = 1; render(); reveal($('.game-grid')); break;
@@ -573,7 +661,8 @@
     const before = [music.playing, music.index, music.revision, music.scanning, music.notice, music.error].join('|'); refreshMusic();
     if (page === 'pet') { updateHomeSong(); return; }
     if (before !== [music.playing, music.index, music.revision, music.scanning, music.notice, music.error].join('|')) musicNeedsRender = true;
-    if (musicNeedsRender && !['volume', 'music-search'].includes(document.activeElement?.id)) { render(); musicNeedsRender = false; }
+    Android.musicTime?.();
+    if (musicNeedsRender && !scrubbing && !['volume', 'music-search'].includes(document.activeElement?.id)) { render(); musicNeedsRender = false; }
   }, 1000);
   function animate(time) {
     if (visible && page === 'quickdraw' && !modal) {

@@ -1,10 +1,11 @@
-# Shadow the Cat 4.0.6
+# Shadow the Cat 4.0.7
 
-- **PDF reader** — Open a PDF from Home, zoom in on original pages and images, or switch to Text for a readable layout. PDF history remembers your page. Removing a saved copy leaves your original file alone.
-- **Read aloud** — Pause, resume, stop, and adjust speed. In Text view, a purple highlight follows the current word or passage and scrolls with you. Narration continues to the next page automatically and stops at the end.
-- **Purple theme** — Shadow keeps the original terminal animation against a new mountain sky. Buttons and menus animate when opened, with support for reduced motion.
-- **Snake and chat** — Larger direction buttons make Snake easier to control. Chat hides the hunger and tax indicators while both timers stay paused on that screen.
+- **Budget** puts your PHP goal and savings balance at the top. Tap **Edit** beside an item to change its price, mark it as done, or remove it. **Mark as done** deducts the current price once. **Remove** leaves savings untouched.
+- **Budget history** shows your last 1,000 deposits, withdrawals and purchases on this device, with the time and balance after each transaction.
+- **Music** has a draggable playback slider with elapsed time and track length. You can jump to a new position while playing or paused.
+- **Read aloud** highlights the same word or passage in the original PDF and Text views. The highlight follows zoom and page changes.
+- **Ask Shadow** is available inside an open PDF. Get a summary, key points, a page summary, a simpler explanation, a study guide or a practice quiz. You can also ask your own questions. Each PDF has its own conversation, separate from Chat with Shadow.
 
-Choose **Shadow-the-Cat-v4.0.6.apk** and install it over your current Shadow the Cat app to keep your progress. Shadow Demo is a separate app with separate saves.
+Install **Shadow-the-Cat-v4.0.7.apk** over your current Shadow the Cat app to keep your progress. Shadow Demo has separate saves.
 
-PDFs up to 64 MB are supported. Read-aloud needs selectable text and an installed speech voice. Image-only scans can be viewed. Word-level highlighting depends on the voice. The app stores PDF history on your device.
+For Ask Shadow, connect to your Ollama server and choose a model in **Chat with Shadow** first. Tapping **Ask** sends extracted text and your request to that server. Read aloud and Ask Shadow need selectable text. Word timing depends on your installed voice.

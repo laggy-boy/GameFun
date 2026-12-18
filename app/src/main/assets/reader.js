@@ -3,7 +3,7 @@ window.PdfReader = (() => {
   let moduleReady, active, serial = 0;
   function screen() {
     return `<div class="reader-head"><button class="back" data-page="pet">← Back to Shadow</button>
-      <button class="btn compact" id="pdf-library" hidden>PDF history</button>
+      <span class="reader-links"><button class="btn compact" id="pdf-library" hidden>PDF history</button><button class="btn compact" id="pdf-ask" hidden>Ask Shadow</button></span>
       <input id="pdf-file" type="file" accept="application/pdf,.pdf" hidden></div>
       <div class="reader-title"><h1>PDF reader</h1><span id="pdf-name"></span></div>
       <section id="reader-intro">
@@ -21,7 +21,7 @@ window.PdfReader = (() => {
         <span class="spacer"></span><button id="zoom-out" aria-label="Zoom out">−</button>
         <button id="zoom-fit" aria-label="Reset zoom">100%</button><button id="zoom-in" aria-label="Zoom in">+</button>
       </div>
-      <div id="pdf-panel" tabindex="0" hidden><canvas id="pdf-page"></canvas><article id="pdf-text" dir="auto" hidden></article></div>
+      <div id="pdf-panel" tabindex="0" hidden><div id="pdf-sheet"><canvas id="pdf-page"></canvas><div aria-hidden="true" id="pdf-overlay"></div></div><article id="pdf-text" dir="auto" hidden></article></div>
       <div id="reader-paging" hidden><button aria-label="Previous page" id="pdf-prev">←</button>
         <span id="pdf-count"></span><button aria-label="Next page" id="pdf-next">→</button></div>
       <div id="reader-audio" hidden>
@@ -38,10 +38,12 @@ window.PdfReader = (() => {
     globalThis.pdfjsWorker = worker;
     return pdf;
   }
-  function pageText(items) {
+  function pageText(items, mapping) {
+    let runIndex = -1;
     let out = '', last, newline = false;
     for (const item of items) {
       if (typeof item.str !== 'string') continue;
+      runIndex++;
       if (!item.str) { newline ||= item.hasEOL; continue; }
       if (last) {
         const dy = Math.abs(last.transform[5] - item.transform[5]);
@@ -54,33 +56,40 @@ window.PdfReader = (() => {
           out += ' ';
         }
       }
+      mapping?.push({i:runIndex,start:out.length,end:out.length+item.str.length});
       out += item.str;
       newline = item.hasEOL;
       last = item;
+    }
+    if (mapping) {
+      const trim = out.length-out.trimStart().length;
+      for (const r of mapping) {r.start-=trim;r.end-=trim;}
     }
     return out.trim();
   }
   // Keep the list lightweight. Only read the selected PDF's bytes from the second store.
   async function historyStore(mode, action) {
     const db = await new Promise((resolve,reject)=>{
-      const request = indexedDB.open('shadow-pdf-library',1);
+      const request = indexedDB.open('shadow-pdf-library',2);
       request.onupgradeneeded = () => {
-        request.result.createObjectStore('entries',{keyPath:'id'});
-        request.result.createObjectStore('files');
+        const db=request.result;
+        if (!db.objectStoreNames.contains('entries')) db.createObjectStore('entries',{keyPath:'id'});
+        if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+        db.createObjectStore('conversations');
       };
       request.onsuccess = ()=>resolve(request.result);
       request.onerror = ()=>reject(request.error);
     });
     try {
       return await new Promise((resolve,reject)=>{
-        const tx = db.transaction(['entries','files'],mode);
+        const tx = db.transaction(['entries','files','conversations'],mode);
         tx.onabort = ()=>reject(tx.error);
-        const result = action(tx.objectStore('entries'),tx.objectStore('files'));
+        const result = action(tx.objectStore('entries'),tx.objectStore('files'),tx.objectStore('conversations'));
         tx.oncomplete = ()=>resolve(result?.result);
       });
     } finally { db.close(); }
   }
-  function mount(root) {
+  function mount(root,settings) {
     const $ = id => root.querySelector('#'+id);
     const view = $('pdf-panel'), article = $('pdf-text'), canvas = $('pdf-page');
     const native = window.ReaderVoice;
@@ -92,6 +101,7 @@ window.PdfReader = (() => {
       $('pdf-status').hidden = !s;
     }
     function update() {
+      $('pdf-ask').disabled=loading || !doc || !page;
       const scale = textMode ? fontScale : zoom;
       $('pdf-view').setAttribute('aria-pressed',!textMode);
       $('text-view').setAttribute('aria-pressed',textMode);
@@ -106,15 +116,69 @@ window.PdfReader = (() => {
       $('pdf-stop').disabled = !speaking && !paused && !turning;
     }
     let turning = false;
+    let content, layer, spoken, ranges = [], colored = [];
+    const sheet = $('pdf-sheet'), overlay = $('pdf-overlay');
+    function clearPageMark() {
+      for (const node of colored) node.textContent = node.textContent;
+      colored = [];
+    }
+    function resetOverlay() {
+      clearPageMark();
+      layer?.cancel();
+      layer = null;
+      overlay.replaceChildren();
+    }
+    // PDF.js positions transparent text runs over the canvas. Use the same character
+    // offsets as speech, including whitespace added during paragraph reflow.
+    async function layoutOverlay(width,height) {
+      if (!content?.items.length) return;
+      const viewport = page.getViewport({scale:width/page.getViewport({scale:1}).width});
+      const sideways = viewport.rotation % 180 !== 0;
+      overlay.style.width = (sideways ? height : width)+'px';
+      overlay.style.height = (sideways ? width : height)+'px';
+      overlay.dataset.rotation = viewport.rotation;
+      overlay.style.setProperty('--pdf-scale',viewport.scale);
+      if (layer) { follow(); return; }
+      const docPage = page;
+      const {TextLayer} = await moduleReady;
+      if (docPage!==page || layer) return;
+      const box = document.createElement('div');
+      overlay.replaceChildren(box);
+      const job = layer = new TextLayer({textContentSource:content,container:box,viewport});
+      try {
+        await job.render();
+        if (layer===job) follow();
+      } catch { if (layer===job) resetOverlay(); }
+    }
+    function showPageMark() {
+      clearPageMark();
+      if (!layer || !spoken) return;
+      const [start,end] = spoken;
+      for (const run of ranges) {
+        if (run.start>=end) break;
+        if (run.end<=start) continue;
+        const node=layer.textDivs[run.i];
+        if (!node) continue;
+        const str=node.textContent, a=Math.max(0,start-run.start), b=Math.min(str.length,end-run.start);
+        if (!str.slice(a,b).trim()) continue;
+        const ink=document.createElement('i');
+        ink.textContent=str.slice(a,b);
+        node.replaceChildren(str.slice(0,a),ink,str.slice(b));
+        colored.push(node);
+      }
+      return overlay.querySelector('i');
+    }
     function follow() {
-      if (!textMode) return;
-      const mark = article.querySelector('mark');
+      const mark = textMode ? article.querySelector('mark') : showPageMark();
       if (!mark) return;
       const box = mark.getBoundingClientRect(), panel = view.getBoundingClientRect();
+      if (box.left < panel.left || box.right>panel.right)
+        view.scrollLeft += box.left-panel.left-panel.width*.25;
       if (box.top < panel.top+4 || box.bottom > panel.bottom-4)
         view.scrollTop += box.top - panel.top - panel.height*.28;
     }
     function highlight(start,end) {
+      spoken = [start,end];
       const mark = document.createElement('mark');
       mark.textContent = text.slice(start,end);
       article.replaceChildren(text.slice(0,start),mark,text.slice(end));
@@ -140,6 +204,8 @@ window.PdfReader = (() => {
       speaking = false;
       if (!paused) {
         offset = 0;
+        spoken = null;
+        clearPageMark();
         if (article.querySelector('mark')) article.textContent = text;
       }
       update();
@@ -202,7 +268,7 @@ window.PdfReader = (() => {
       cancelPaint();
       if (!page) return;
       const current = revision;
-      canvas.hidden = textMode;
+      sheet.hidden = textMode;
       article.hidden = !textMode;
       update();
       if (textMode) {
@@ -218,6 +284,8 @@ window.PdfReader = (() => {
       canvas.width = Math.max(1,Math.round(width*ratio));
       canvas.height = Math.max(1,Math.round(height*ratio));
       canvas.style.width = width+'px';
+      sheet.style.width = width+'px';
+      layoutOverlay(width,height);
       canvas.setAttribute('aria-label','PDF page '+index);
       try {
         const viewport = page.getViewport({scale:canvas.width/base.width});
@@ -232,6 +300,9 @@ window.PdfReader = (() => {
       turning = auto;
       const request = ++generation;
       cancelPaint();
+      resetOverlay();
+      ranges = [];
+      content = null;
       page?.cleanup();
       page = null;
       loading = true;
@@ -246,10 +317,11 @@ window.PdfReader = (() => {
         const next = await doc.getPage(n);
         if (generation !== request) return;
         page = next;
-        const content = await next.getTextContent().catch(()=>({items:[]}));
+        const extracted = await next.getTextContent().catch(()=>({items:[]}));
         if (generation !== request) return;
         remember(n);
-        text = pageText(content.items);
+        content = extracted;
+        text = pageText(content.items,ranges);
         article.textContent = text || 'This page has no selectable text. Switch to Page to see the original.';
         loading = false;
         status(text ? '' : 'No text to read on this page.');
@@ -268,11 +340,15 @@ window.PdfReader = (() => {
     let interrupted = false;
     function release() {
       generation++;
+      assistant.reset();
       entry = null;
       opening = false;
       $('reader-intro').inert = false;
       silence();
       cancelPaint();
+      resetOverlay();
+      content = null;
+      ranges = [];
       loadTask?.destroy().catch(()=>{});
       loadTask = doc = page = null;
       canvas.width = 1;
@@ -280,7 +356,7 @@ window.PdfReader = (() => {
     let entry, listVersion = 0;
     function displayMenu(show) {
       $('reader-intro').hidden = !show;
-      for (const id of ['pdf-library','reader-tools','pdf-panel','reader-paging','reader-audio']) $(id).hidden = show;
+      for (const id of ['pdf-library','pdf-ask','reader-tools','pdf-panel','reader-paging','reader-audio']) $(id).hidden = show;
       if (show) $('pdf-name').textContent = '';
     }
     async function listFiles() {
@@ -314,7 +390,8 @@ window.PdfReader = (() => {
             }
             row.firstElementChild.disabled = remove.disabled = true;
             try {
-              await historyStore('readwrite',(entries,files)=>{
+              await historyStore('readwrite',(entries,files,conversations)=>{
+                conversations.delete(item.id);
                 entries.delete(item.id);
                 files.delete(item.id);
               });
@@ -401,6 +478,20 @@ window.PdfReader = (() => {
           saved ? 'Saved copy unavailable. Open the original PDF again.' : 'Could not open this PDF. Choose another file.');
       }
     }
+    const assistant = PdfAssistant.mount({
+      settings,
+      pause(){interrupted=true;silence(true);},
+      documentInfo:()=>({name:$('pdf-name').textContent,id:entry?.id,index,total:doc.numPages}),
+      async pageContent(n) {
+        if (n===index) return text;
+        const other=await doc.getPage(n);
+        try {return pageText((await other.getTextContent()).items);}
+        finally {if (other!==page) other.cleanup();}
+      },
+      loadHistory:id=>historyStore('readonly',(_,__,store)=>store.get(id)),
+      saveHistory:(id,rows)=>historyStore('readwrite',(_,__,store)=>store.put(rows,id))
+    });
+    $('pdf-ask').onclick=assistant.open;
     $('pdf-library').onclick = menu;
     $('pdf-open').onclick = ()=>$('pdf-file').click();
     $('pdf-file').onchange = e=>{
@@ -426,8 +517,8 @@ window.PdfReader = (() => {
     const observer = new ResizeObserver(()=>{if (page && !loading && !textMode) paint();});
     observer.observe(view);
     active = {
-      back:menu,
-      pause(){ interrupted=true; silence(true); },
+      back:()=>assistant.close() || menu(),
+      pause(){ assistant.cancel(); interrupted=true; silence(true); },
       close(){ observer.disconnect(); release(); delete window.readerSpeech; }
     };
   }

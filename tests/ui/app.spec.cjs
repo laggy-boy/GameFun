@@ -669,7 +669,7 @@ test('Budget saves PHP goals, exact savings changes, and to-buy totals independe
   }
   await expect(page.locator('#budget-total')).toHaveText('PHP 260.35');await page.reload();
   await expect(page.locator('#budget-goal')).toHaveText('1,000.50');await expect(page.locator('#budget-balance')).toHaveText('75.25');await expect(page.locator('.budget-item')).toHaveCount(2);await expect(page.locator('#balance')).toHaveText('150');
-  await page.getByRole('button',{name:'Remove budget item Headphones',exact:true}).click();await expect(page.locator('#budget-total')).toHaveText('PHP 10.10');await expect(page.locator('#budget-balance')).toHaveText('75.25');
+  await page.getByRole('button',{name:'Edit budget item Headphones',exact:true}).click();await page.getByRole('button',{name:'Remove',exact:true}).click();await expect(page.locator('#budget-total')).toHaveText('PHP 10.10');await expect(page.locator('#budget-balance')).toHaveText('75.25');
   await page.screenshot({path:'.qa/screenshots/budget.png'});
   expect(await page.evaluate(()=>window.GameFunBack())).toBe(true);await expect(page.locator('.pet-room')).toBeVisible();
 });
@@ -693,7 +693,7 @@ test('Budget maximum amounts and a full shopping list fit a small phone with int
   const sizes=await page.evaluate(()=>{const main=document.querySelector('#main'),list=document.querySelector('.budget-items');return{page:main.scrollHeight<=main.clientHeight+1,horizontal:document.documentElement.scrollWidth<=innerWidth,scrolls:list.scrollHeight>list.clientHeight};});
   expect(sizes).toEqual({page:true,horizontal:true,scrolls:true});
   for(const button of await page.locator('.budget-actions button').all())await expect(button).toBeInViewport();
-  await page.locator('.budget-items').evaluate(el=>{el.scrollTop=el.scrollHeight;});await expect(page.getByRole('button',{name:'Remove budget item A long item name 99',exact:true})).toBeInViewport();
+  await page.locator('.budget-items').evaluate(el=>{el.scrollTop=el.scrollHeight;});await expect(page.getByRole('button',{name:'Edit budget item A long item name 99',exact:true})).toBeInViewport();
   await page.screenshot({path:'.qa/screenshots/budget-small.png'});
 });
 
@@ -766,4 +766,44 @@ test('Home landscape loads and button feedback follows reduced motion on pages a
     await expect(page.locator('.game-card')).toHaveCount(6);
     await page.getByRole('button',{name:'My pet'}).click();
   }
+});
+
+test('Budget records the edited price once and keeps history after restarting',async({page})=>{
+  await seed(page,{page:'budget',budget:{goal:50000,balance:0,items:[{id:'bread',name:'Bread',price:20000}]}});
+  await budgetValue(page,'Add savings','Amount to add (PHP)','300');
+  await budgetValue(page,'Subtract savings','Amount to subtract (PHP)','10');
+  const edit=page.getByRole('button',{name:'Edit budget item Bread'});
+  await edit.click();
+  await budgetValue(page,'Edit value','New price (PHP)','125.25');
+  await expect(page.locator('#budget-total')).toHaveText('PHP 125.25');
+  await edit.click();
+  await page.getByRole('button',{name:'Mark as done'}).click();
+  await expect(page.locator('#budget-balance')).toHaveText('164.75');
+  await expect(edit).toHaveCount(0);
+  await page.reload();
+  await page.locator('[data-action="budget-history"]').click();
+  await expect(page.locator('.transaction')).toHaveCount(3);
+  await expect(page.locator('.transaction').first()).toContainText('Purchase · Bread');
+  await expect(page.locator('.transaction').first()).toContainText('164.75');
+  await page.screenshot({path:'.qa/screenshots/budget-history.png'});
+});
+
+test('Music timeline shows time and seeks while playing and paused',async({page})=>{
+  await installMusicFixture(page);
+  await page.evaluate(()=>{
+    window.seeks=[];
+    Android.musicTime=()=>NativeSongTime('content://two',musicFixture.position||30000,180000,musicFixture.playing);
+    Android.seekMusic=(uri,pos)=>{seeks.push([uri,pos]);musicFixture.position=pos;};
+    Android.musicTime();
+  });
+  await expect(page.locator('#song-length')).toHaveText('3:00');
+  const slider=page.locator('#music-seek');
+  await slider.fill('90000');
+  await expect(page.locator('#song-position')).toHaveText('1:30');
+  await page.evaluate(()=>{musicFixture.playing=false;});
+  await expect.poll(()=>page.evaluate(()=>{Android.musicTime();return document.querySelector('#music-seek').value;})).toBe('90000');
+  await slider.fill('61000');
+  await expect(page.locator('#song-position')).toHaveText('1:01');
+  expect(await page.evaluate(()=>seeks)).toEqual([['content://two',90000],['content://two',61000]]);
+  await page.screenshot({path:'.qa/screenshots/music-seek.png'});
 });

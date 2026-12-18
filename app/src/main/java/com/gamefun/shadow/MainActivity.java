@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
                 if ("app.gamefun.local".equals(uri.getHost()) && "https".equals(uri.getScheme()) && path != null) {
                     String asset = path.equals("/") ? "index.html" : path.substring(1);
                     if (asset.equals("index.html") || asset.equals("styles.css") || asset.equals("engine.js") || asset.equals("app.js") || asset.equals("valley.svg")
-                            || asset.equals("reader.js") || asset.equals("reader.css")
+                            || asset.equals("ask.js") || asset.equals("reader.js") || asset.equals("reader.css")
                             || asset.equals("pdfjs/pdf.min.mjs") || asset.equals("pdfjs/pdf.worker.min.mjs")) {
                         try {
                             String mime = (asset.endsWith(".js") || asset.endsWith(".mjs")) ? "application/javascript" : asset.endsWith(".css") ? "text/css" : asset.equals("valley.svg") ? "image/svg+xml" : "text/html";
@@ -122,6 +122,9 @@ public class MainActivity extends Activity {
     }
     public class Bridge {
         @JavascriptInterface public void ollamaModels(String endpoint,String id) { localAi.models(endpoint,id); }
+        @JavascriptInterface public void ollamaPdf(String endpoint,String model,String prompt,String id) {
+            if (id != null && id.startsWith("pdf-")) localAi.pdf(endpoint,model,prompt,id);
+        }
         @JavascriptInterface public void ollamaChat(String endpoint,String model,String messages,String id) { localAi.chat(endpoint,model,messages,id); }
         @JavascriptInterface public void cancelOllama() { localAi.cancel(); }
         @JavascriptInterface public String clockTime() {
@@ -130,7 +133,7 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String loadState() { return prefs.getString("state", ""); }
         @JavascriptInterface public boolean saveState(String state) {
-            if (state == null || state.length() > 131072) return false;
+            if (state == null || state.length() > 1048576) return false;
             try {
                 JSONObject value = new JSONObject(state);
                 if (value.optInt("schema") != 1) return false;
@@ -178,6 +181,28 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("musicPaused",false).putInt("musicPosition", 0).putInt("trackIndex", Math.max(0, next)).apply();
             }
             return true;
+        }
+        @JavascriptInterface public void musicTime() {
+            runOnUiThread(() -> {
+                if (web == null || !foreground) return;
+                String uri = prefs.getString("timelineUri", "");
+                int duration = prefs.getInt("timelineDuration", 0);
+                boolean live = MusicService.playing && MusicService.instance != null;
+                int position = live ? MusicService.instance.position() : prefs.getInt("musicPosition", 0);
+                if (!live && !prefs.getBoolean("musicPaused", false)) duration = 0;
+                web.evaluateJavascript("window.NativeSongTime?.(" + JSONObject.quote(uri) + "," +
+                    position + "," + duration + "," + live + ")", null);
+            });
+        }
+        @JavascriptInterface public void seekMusic(String uri, int position) {
+            runOnUiThread(() -> {
+                if (uri == null || !uri.equals(prefs.getString("timelineUri", ""))) return;
+                int duration = prefs.getInt("timelineDuration", 0);
+                if (duration <= 0) return;
+                int target = Math.max(0, Math.min(duration - 1, position));
+                if (MusicService.playing && MusicService.instance != null) MusicService.instance.seek(target);
+                else if (prefs.getBoolean("musicPaused", false)) prefs.edit().putInt("musicPosition", target).apply();
+            });
         }
         @JavascriptInterface public String musicStatus() {
             try {

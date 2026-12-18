@@ -324,7 +324,7 @@ test('budget migrates old saves, restores valid data, and survives tax and pet r
   const s=E.create(start);s.points=80;E.setBudgetGoal(s,'100');E.changeSavings(s,'25');E.addBudgetItem(s,'Lunch','12.50','keep');
   const restored=E.load(JSON.stringify(s),start);assert.deepEqual(restored.budget,s.budget);
   E.advance(restored,start+24*H);E.revive(restored,start+24*H);assert.equal(restored.points,0);assert.deepEqual(restored.budget,s.budget);
-  const old={...s};delete old.budget;const migrated=E.load(JSON.stringify(old),start);assert.deepEqual(migrated.budget,{goal:0,balance:0,items:[]});assert.equal(migrated.points,80);
+  const old={...s};delete old.budget;const migrated=E.load(JSON.stringify(old),start);assert.deepEqual(migrated.budget,{goal:0,balance:0,items:[],history:[]});assert.equal(migrated.points,80);
   const corrupt={...s,budget:{goal:Infinity,balance:-1,items:[{id:'ok',name:'A',price:20},{id:'ok',name:'Duplicate',price:10},{id:'bad',name:'B',price:1.5},null]}};
   const fixed=E.load(JSON.stringify(corrupt),start);assert.equal(fixed.budget.goal,0);assert.equal(fixed.budget.balance,0);assert.deepEqual(fixed.budget.items,[{id:'ok',name:'A',price:20}]);
   const full=E.create(start);for(let i=0;i<E.BUDGET_ITEMS;i++)assert.equal(E.addBudgetItem(full,'Item '+i,'1',String(i)),null);assert.ok(E.addBudgetItem(full,'Too many','1','extra'));
@@ -346,4 +346,32 @@ test('AI pause collects already-due tax, preserves sleep grace, and handles cloc
   const sleeping=E.create(start);sleeping.sleeping=true;sleeping.hunger=150;sleeping.deadline=start+24*H;
   E.advance(sleeping,start+2*H,true,true);assert.equal(sleeping.deadline,start+26*H);assert.equal(sleeping.dead,false);assert.equal(sleeping.nextTax,start+4*H);
   E.advance(sleeping,start+H,true,true);assert.equal(sleeping.deadline,start+25*H);assert.equal(sleeping.nextTax,start+3*H);
+});
+
+test('edited purchases require funds, cannot be charged twice and survive reload',()=>{
+  const s=E.create(start);
+  E.changeSavings(s,'100');
+  E.addBudgetItem(s,'Bread','200','bread');
+  assert.ok(E.purchase(s,'bread'));
+  assert.ok(E.editBudgetItem(s,'bread','-2'));
+  assert.equal(s.budget.items[0].price,20000);
+  assert.equal(E.editBudgetItem(s,'bread','59.99'),null);
+  assert.equal(E.purchase(s,'bread'),null);
+  assert.ok(E.purchase(s,'bread'));
+  const {budget}=E.load(JSON.stringify(s),start);
+  assert.equal(budget.balance,4001);
+  assert.deepEqual(budget.items,[]);
+  assert.deepEqual(budget.history.map(t=>[t.kind,t.cents,t.balance]),[['purchase',5999,4001],['deposit',10000,10000]]);
+  assert.equal(budget.history[0].name,'Bread');
+});
+
+test('budget history retains the newest 1000 entries and ignores unpurchased removals',()=>{
+  const s=E.create(start);
+  for(let i=0;i<1002;i++) E.changeSavings(s,'0.01');
+  E.addBudgetItem(s,'Bread','1','bread');
+  E.removeBudgetItem(s,'bread');
+  const {history}=E.load(JSON.stringify(s),start).budget;
+  assert.equal(history.length,1000);
+  assert.equal(history.at(-1).balance,3);
+  assert.equal(history[0].balance,1002);
 });

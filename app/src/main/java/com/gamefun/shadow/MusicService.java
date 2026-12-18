@@ -44,6 +44,7 @@ public class MusicService extends Service {
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         session = new MediaSession(this, "Shadow the Cat music");
         session.setCallback(new MediaSession.Callback() {
+            @Override public void onSeekTo(long position) { seek(position); }
             @Override public void onPause() { pauseAndStop(); }
             @Override public void onStop() { pauseAndStop(); }
             @Override public void onSkipToNext() { playIndex(prefs.getInt("trackIndex", 0) + 1, false); }
@@ -89,6 +90,10 @@ public class MusicService extends Service {
             if (index < 0) { error("All tracks are hidden. Open Hidden in Music to unhide a track."); return; }
             TrackCatalog.Track track = tracks.get(index);
             title = track.title;
+            boolean continuing = resume && index == requested && track.uri.equals(prefs.getString("timelineUri", track.uri));
+            int savedPosition = continuing ? prefs.getInt("musicPosition", 0) : 0;
+            prefs.edit().putString("timelineUri", track.uri).putInt("timelineDuration",0)
+                .putInt("musicPosition",savedPosition).putBoolean("musicPaused",false).apply();
             releasePlayer();
             prefs.edit().putInt("trackIndex", index).putString("musicError", "").apply();
             session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, "Shadow the Cat · Music").build());
@@ -99,18 +104,44 @@ public class MusicService extends Service {
             player.setDataSource(this, Uri.parse(track.uri));
             player.setLooping(true);
             player.setOnPreparedListener(p -> {
+                if (p != player) return;
                 if (library.hiddenKeys().contains(track.key)) { error("This track was hidden. Choose a visible track."); return; }
                 if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error("Another app is using audio. Try playing again."); return; }
                 prepared = true;
-                if (resume && index == requested) p.seekTo(prefs.getInt("musicPosition", 0));
+                int duration = Math.max(0, p.getDuration());
+                prefs.edit().putInt("timelineDuration",duration).apply();
+                session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, "Shadow the Cat · Music")
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build());
+                if (savedPosition > 0) seek(savedPosition);
                 updateVolume(); p.start(); playing = true; prefs.edit().putBoolean("musicPaused", false).apply();
-                session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, p.getCurrentPosition(), 1f)
-                    .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS).build());
+                publishPosition(savedPosition);
                 showNotification();
             });
             player.setOnErrorListener((p, what, extra) -> { error("Cannot play this file. It may have moved or use an unsupported format."); return true; });
             player.prepareAsync();
         } catch (Exception e) { error("Cannot open this audio file. Choose it again using Add music."); }
+    }
+    int position() {
+        if (prepared && player != null) {
+            try { return player.getCurrentPosition(); } catch (IllegalStateException ignored) { }
+        }
+        return 0;
+    }
+    void seek(long target) {
+        if (!prepared || player == null) return;
+        try {
+            int duration = player.getDuration();
+            if (duration <= 0) return;
+            int goal = (int)Math.max(0, Math.min(duration-1L, target));
+            player.seekTo(goal, MediaPlayer.SEEK_CLOSEST);
+            publishPosition(goal);
+        } catch (IllegalStateException ignored) { }
+    }
+    private void publishPosition(int position) {
+        session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, position, 1f)
+            .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SEEK_TO |
+                PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS).build());
     }
     void updateVolume() {
         if (player != null) {
