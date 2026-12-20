@@ -1,10 +1,10 @@
 # Shadow the Cat
 
-Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.7**, based on the supplied Windows console program in `reference/gamefun.cpp`.
+Previously GameFun. A virtual pet, a little arcade, and a companion for your everyday tasks. Android version **4.0.8**, based on the supplied Windows console program in `reference/gamefun.cpp`.
 
 - Shadow’s original five-line terminal design, animated through happy, normal, hungry, sleeping, and resting poses, against a purple mountain sky.
 - Purple controls respond to taps. Screens and dialogs animate as they open. Reduced motion turns off these effects.
-- A compact Home with a centered menu for Chat, Budget and PDF reading, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
+- A compact Home with a centered menu for Chat, Utilities and PDF reading, live device clock, tax and hunger timers, food inventory/cooldowns, and tasks. Main controls fit without page scrolling; long lists scroll inside their panels.
 - Kibble, Tuna, and Fancy feast with the original prices, hunger reductions, cooldowns, and time bonuses.
 - Snake, Guess the Number, first-to-five Rock Paper Scissors, offline AFK earnings, points-only Roulette, Quick Draw reaction duels, Coin Flip, Cylinder Roulette, Fishing, Word of the Day, and Tarot. The eleven activities use two compact arcade pages.
 - A ten-item task list with completion tracking.
@@ -19,7 +19,7 @@ Previously GameFun. A virtual pet, a little arcade, and a companion for your eve
 
 ## Install or upgrade
 
-Install `release/Shadow-the-Cat-v4.0.7.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.7 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
+Install `release/Shadow-the-Cat-v4.0.8.apk`, the signed release APK. Android 8.0 or newer with an updated Android System WebView is required. Version 4.0.8 uses the same package (`com.gamefun.shadow`) and release key as earlier releases: install over the existing app **without uninstalling** to keep progress and imported music. Memory has been removed; an old save on that screen opens the arcade.
 
 ## PDF reader
 
@@ -31,7 +31,7 @@ The reader keeps local copies in IndexedDB, grouped by file contents. **PDF hist
 
 ### Ask Shadow
 
-Connect to a server and select a model in **Chat with Shadow**, then open a PDF and tap **Ask Shadow**. Choose a tool or select **Ask a question** and type your question. Tap **Ask** to send your request and extracted text to the selected Ollama server. **Current page** uses the visible page. Other tools read the document in sections when necessary and skip pages without selectable text. Check answers against the source, especially when a PDF has complex layouts.
+Open a PDF, tap **Ask Shadow** and expand **Ollama**. Enter your local server address, tap **Connect** and choose a chat-capable model. The reader can start with saved Chat settings and remember its own server and model. **Saved** means the configuration is available. Tap **Connect** to refresh the model list. Choose a tool or select **Ask a question** and type your question. Tap **Ask** to send your request and extracted text to the selected Ollama server. **Current page** uses the visible page. Other tools read the document in sections when necessary and skip pages without selectable text. Check answers against the source, especially when a PDF has complex layouts.
 
 The app keeps up to 12 exchanges for each saved PDF on this device. Follow-up questions include excerpts from recent exchanges about that PDF. **Clear history** removes the conversation. Removing the stored PDF also removes its conversation. Regular chat stays separate.
 
@@ -45,7 +45,7 @@ The app uses [Ollama’s model-list API](https://docs.ollama.com/api/tags) and [
 
 While the chat screen is visible, hunger and tax countdowns pause, including during model loading and replies. Leaving chat resumes them; background time still counts. Food cooldowns and Quick Draw cooldowns continue normally. Any tax already due is processed before the chat pause begins.
 
-Only loopback and private IPv4 addresses are accepted. Connections are made natively, never through a remotely navigable WebView. Requests are cancellable, have a 2 MB response limit and a two-minute timeout, and redirects are blocked. The WebView’s `connect-src 'none'` policy stays in place. Chat messages go to the server you explicitly select. Regular chat history clears when you leave. The address and model are saved for both features. Shadow’s AI can return text and cannot modify points, tasks, files, or pet state.
+Only loopback and private IPv4 addresses are accepted. Connections are made natively, never through a remotely navigable WebView. Requests are cancellable, have a 2 MB response limit and a two-minute timeout, and redirects are blocked. The WebView’s `connect-src 'none'` policy stays in place. Chat messages go to the server you explicitly select. Regular chat history clears when you leave. Chat and Ask Shadow can remember separate addresses and models. Shadow’s AI can return text and cannot modify points, tasks, files, or pet state.
 
 ## Music discovery
 
@@ -94,9 +94,16 @@ npm run preview
 
 The browser preview is at `http://127.0.0.1:4173`. Native music scanning, permissions, and background audio require Android. To use an installed browser for Playwright, set `GAMEFUN_BROWSER` to its executable path. Native catalog tests need JDK 17; the test script finds the local bootstrap JDK automatically.
 
-## Budget
+## Utilities
 
-Open **Budget** from Home to set a PHP goal, add savings, subtract savings, and maintain a to-buy list. The Missing amount is the goal minus savings, floored at zero. Choose **Edit** next to an item. **Edit value** changes its price. **Mark as done** subtracts the price from savings and removes the item if you have enough saved. **Remove** deletes just the item. **History** shows up to 1,000 deposits, withdrawals and purchases with dates, times and resulting balances. The to-buy total is independent of your savings goal and game shop points.
+Open **Utilities** from Home. The pencil beside App Launcher opens shortcut editing directly.
+
+- **Calculator** works offline and processes operations in the order entered. Use **AC** to clear. Leaving the calculator discards the calculation.
+- **App Launcher** starts empty. Use **Add app** to search for apps available to launch on this Android profile. Tap the ones you want, then **Done**. Tap a shortcut to switch apps. Use **Edit** to drag shortcuts, move them with arrows or remove them. Your selection and its order stay on this device. Removing a shortcut never uninstalls the app.
+
+### Budget
+
+Open **Utilities → Budget** from Home to set a PHP goal, add savings, subtract savings, and maintain a to-buy list. The Missing amount is the goal minus savings, floored at zero. Choose **Edit** next to an item. **Edit value** changes its price. **Mark as done** subtracts the price from savings and removes the item if you have enough saved. **Remove** deletes just the item. **History** shows up to 1,000 deposits, withdrawals and purchases with dates, times and resulting balances. The to-buy total is independent of your savings goal and game shop points.
 
 Amounts allow up to two decimal places, entered without commas, and are stored as integer centavos to avoid rounding drift. Individual amounts, the goal, and the savings balance are limited to PHP 1,000,000,000; savings cannot go negative. The list supports 100 items, with names up to 120 characters, and scrolls within its own panel. Budget state saves on this device and is not part of the Ollama chat history. Hunger pauses while Budget is visible; the tax countdown continues and never resets your budget.
 

@@ -1,11 +1,10 @@
-# Shadow the Cat 4.0.7
+# Shadow the Cat 4.0.8
 
-- **Budget** puts your PHP goal and savings balance at the top. Tap **Edit** beside an item to change its price, mark it as done, or remove it. **Mark as done** deducts the current price once. **Remove** leaves savings untouched.
-- **Budget history** shows your last 1,000 deposits, withdrawals and purchases on this device, with the time and balance after each transaction.
-- **Music** has a draggable playback slider with elapsed time and track length. You can jump to a new position while playing or paused.
-- **Read aloud** highlights the same word or passage in the original PDF and Text views. The highlight follows zoom and page changes.
-- **Ask Shadow** is available inside an open PDF. Get a summary, key points, a page summary, a simpler explanation, a study guide or a practice quiz. You can also ask your own questions. Each PDF has its own conversation, separate from Chat with Shadow.
+- **Utilities** brings Budget, Calculator and App Launcher together on Home, with Shadow overlooking the purple mountain valley. Your savings, shopping list and transaction history are still in Budget.
+- **Calculator** handles everyday arithmetic, percentages, decimals and negative numbers. It keeps no calculation history.
+- **App Launcher** lets you pick your favorite installed apps. Tap the pencil to edit shortcuts, drag to rearrange them or use the arrows. Removing a shortcut leaves the app installed.
+- **Ask Shadow** can now connect to Ollama directly from an open PDF. Expand **Ollama**, enter your local server address and tap **Connect**. Choose a model for PDFs without changing your Chat model.
 
-Install **Shadow-the-Cat-v4.0.7.apk** over your current Shadow the Cat app to keep your progress. Shadow Demo has separate saves.
+Download **Shadow-the-Cat-v4.0.8.apk** and install it over your existing Shadow the Cat app to keep your progress. Shadow Demo is a separate app. Its saves and shortcuts stay in the demo.
 
-For Ask Shadow, connect to your Ollama server and choose a model in **Chat with Shadow** first. Tapping **Ask** sends extracted text and your request to that server. Read aloud and Ask Shadow need selectable text. Word timing depends on your installed voice.
+Android 8.0 or newer and an updated Android System WebView are required. Ollama is optional.

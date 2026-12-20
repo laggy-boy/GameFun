@@ -1,11 +1,11 @@
 {
   "name": "gamefun-shadow",
-  "version": "4.0.7",
+  "version": "4.0.8",
   "private": true,
   "description": "Shadow the Cat for Android",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
-    "check": "node --check app/src/main/assets/app.js && node --check app/src/main/assets/engine.js && node --check app/src/main/assets/reader.js && node --check app/src/main/assets/ask.js",
+    "check": "node --check app/src/main/assets/app.js && node --check app/src/main/assets/engine.js && node --check app/src/main/assets/reader.js && node --check app/src/main/assets/ask.js && node --check app/src/main/assets/utilities.js",
     "preview": "node scripts/preview.cjs",
     "test:ui": "playwright test",
     "test:native": "node scripts/test-native.cjs"

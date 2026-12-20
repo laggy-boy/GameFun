@@ -1,3 +1,10 @@
+# Shadow the Cat 4.0.8
+
+- **Utilities** brings Budget, Calculator and App Launcher together on Home, with Shadow overlooking the purple mountain valley. Your savings, shopping list and transaction history are still in Budget.
+- **Calculator** handles everyday arithmetic, percentages, decimals and negative numbers. It keeps no calculation history.
+- **App Launcher** lets you pick your favorite installed apps. Tap the pencil to edit shortcuts, drag to rearrange them or use the arrows. Removing a shortcut leaves the app installed.
+- **Ask Shadow** can now connect to Ollama directly from an open PDF. Expand **Ollama**, enter your local server address and tap **Connect**. Choose a model for PDFs without changing your Chat model.
+
 # Shadow the Cat 4.0.7
 
 - **Budget** puts your PHP goal and savings balance at the top. Tap **Edit** beside an item to change its price, mark it as done, or remove it. **Mark as done** deducts the current price once. **Remove** leaves savings untouched.

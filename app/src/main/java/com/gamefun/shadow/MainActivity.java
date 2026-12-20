@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pdfSelection;
     private static final int PICK_PDF = 45;
     private LocalAi localAi;
+    private AppLauncher launcher;
     private SharedPreferences prefs;
     private boolean foreground;
     private static final String ORIGIN = "https://app.gamefun.local/";
@@ -53,6 +54,7 @@ public class MainActivity extends Activity {
                 return insets;
             });
         } else container.setFitsSystemWindows(true);
+        launcher = new AppLauncher(this);
         localAi = new LocalAi((id,payload) -> runOnUiThread(() -> { if(web!=null) web.evaluateJavascript("window.NativeAIReply && window.NativeAIReply("+JSONObject.quote(id)+","+JSONObject.quote(payload)+")",null); }));
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(16, 14, 25));
@@ -92,8 +94,13 @@ public class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 String path = uri.getPath();
                 if ("app.gamefun.local".equals(uri.getHost()) && "https".equals(uri.getScheme()) && path != null) {
+                    if (path.equals("/app-icon")) {
+                        WebResourceResponse icon = launcher.icon(uri.getQueryParameter("id"));
+                        if (icon != null) return icon;
+                    }
                     String asset = path.equals("/") ? "index.html" : path.substring(1);
                     if (asset.equals("index.html") || asset.equals("styles.css") || asset.equals("engine.js") || asset.equals("app.js") || asset.equals("valley.svg")
+                            || asset.equals("utilities.js") || asset.equals("utilities.css")
                             || asset.equals("ask.js") || asset.equals("reader.js") || asset.equals("reader.css")
                             || asset.equals("pdfjs/pdf.min.mjs") || asset.equals("pdfjs/pdf.worker.min.mjs")) {
                         try {
@@ -121,6 +128,16 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.NativeMessage && window.NativeMessage(" + JSONObject.quote(value) + ")", null);
     }
     public class Bridge {
+        @JavascriptInterface public void listApps(int request) {
+            launcher.refresh(rows -> runOnUiThread(() -> {
+                if (web != null) web.evaluateJavascript("window.ShadowTools?.apps("+request+","+JSONObject.quote(rows)+")",null);
+            }));
+        }
+        @JavascriptInterface public void launchApp(String id) {
+            runOnUiThread(() -> {
+                if (foreground && web != null && !launcher.open(id)) message("App unavailable. You can remove its shortcut in Edit.");
+            });
+        }
         @JavascriptInterface public void ollamaModels(String endpoint,String id) { localAi.models(endpoint,id); }
         @JavascriptInterface public void ollamaPdf(String endpoint,String model,String prompt,String id) {
             if (id != null && id.startsWith("pdf-")) localAi.pdf(endpoint,model,prompt,id);
@@ -301,6 +318,7 @@ public class MainActivity extends Activity {
         if (pdfSelection != null) pdfSelection.onReceiveValue(null);
         if (readerVoice != null) readerVoice.close();
         if (localAi != null) localAi.close();
+        if (launcher != null) launcher.close();
         if (web != null) { web.removeJavascriptInterface("Android"); web.destroy(); web = null; }
         super.onDestroy();
     }

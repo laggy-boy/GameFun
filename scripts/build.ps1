@@ -1,4 +1,5 @@
-param([switch]$Release)
+param([switch]$Release, [switch]$Demo)
+if ($Release -and $Demo) { throw 'Choose one build type.' }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $project 'package.json') -Raw | ConvertFrom-Json).version
@@ -14,15 +15,19 @@ $gradle = Join-Path $project 'gradlew.bat'
 $localGradle = Join-Path $toolRoot 'gradle\gradle-8.13\bin\gradle.bat'
 if (Test-Path -LiteralPath $localGradle) { $gradle = $localGradle }
 $tasks = @('assembleDebug', 'lintDebug')
-if ($Release) {
+if ($Release -or $Demo) {
     if (!(Test-Path -LiteralPath (Join-Path $project 'signing.properties')) -and !$env:GAMEFUN_KEYSTORE) { throw 'Run scripts/create-release-key.ps1 first, or supply signing.properties as described in RELEASE.md.' }
     $tasks = @('assembleRelease', 'lintRelease')
+    if ($Demo) { $tasks = @('assembleDemo','lintDemo') }
 }
 & $gradle --project-dir $project @tasks
 if ($LASTEXITCODE -ne 0) { throw 'Android build or lint failed.' }
 $out = Join-Path $project 'release'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-if ($Release) {
+if ($Demo) {
+    $apk = Join-Path $project 'app\build\outputs\apk\demo\app-demo.apk'
+    $name = "Shadow-Demo-v$version.apk"
+} elseif ($Release) {
     $apk = Join-Path $project 'app\build\outputs\apk\release\app-release.apk'
     $name = "Shadow-the-Cat-v$version.apk"
 } else {

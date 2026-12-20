@@ -5,7 +5,7 @@
   const icon = (name, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
   const escape = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const read = () => { try { return native ? Android.loadState() : localStorage.getItem('gamefun-v1'); } catch { return ''; } };
-  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget', 'reader'].includes(state.page) ? state.page : 'pet';
+  let state = E.load(read()), page = ['pet', 'arcade', 'tasks', 'music', 'shop', 'snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget', 'utilities', 'calculator', 'launcher', 'reader'].includes(state.page) ? state.page : 'pet';
   let visible = !document.hidden, snake = new E.Snake(state.snake), running = false, modal = '', lastSave = 0, lastStep = 0;
   let toastTimeout, casinoResult = '', music = { tracks: [], playing: false, index: 0, volume: 70, revision: -1 };
   let musicQuery = '', musicScroll = 0, filteredTracks = [];
@@ -36,7 +36,7 @@
   }
   function frozen() {
     if (visible && page === 'chat' && !state.afk) return true;
-    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'guess', 'rps', 'casino', 'music', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget', 'reader'].includes(page) || ['feed', 'tutorial'].includes(modal));
+    return visible && !state.afk && !state.sleeping && (['shop', 'arcade', 'snake', 'guess', 'rps', 'casino', 'music', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot', 'chat', 'budget', 'utilities', 'calculator', 'launcher', 'reader'].includes(page) || ['feed', 'tutorial'].includes(modal));
   }
   function advance(freeze = frozen()) {
     const before = state.dead;
@@ -44,6 +44,7 @@
     if (!before && state.dead) { running = false; toast('Shadow needs a fresh start. Your items and tasks are safe.'); }
     return result;
   }
+  let editShortcuts = false;
   function go(next) {
     if (state.afk && next !== 'afk') { toast('End AFK session before switching screens.'); return; }
     advance(); running = false; cancelRounds(); if (page === 'cylinder' && next !== page) E.quitCylinder(state); if (page === 'chat' && next !== page) cancelChat(true); page = next;
@@ -97,7 +98,7 @@
         <button class="menu-button" data-page="tasks">${icon('check')}<span>Tasks</span></button>
         <button class="menu-button" data-page="music">${icon('music')}<span>Music</span></button>
         <button class="menu-button chat-entry" data-page="chat" aria-label="Chat with Shadow">${icon('chat')}<span>Chat</span></button>
-        <button class="menu-button budget-entry" data-page="budget" aria-label="Open budget app">${icon('wallet')}<span>Budget</span></button>
+        <button class="menu-button budget-entry" data-page="utilities" aria-label="Utilities">${icon('grid')}<span>Utilities</span></button>
         <button class="menu-button reader-entry" data-page="reader" aria-label="PDF reader">${icon('book')}<span>PDF</span></button>
       </nav>
     </section>`;
@@ -259,7 +260,7 @@
   const sizeAmount = n=>amount(n).length>12?'long-amount':amount(n).length>9?'medium-amount':'';
   function budgetPage() {
     const b = state.budget;
-    return `<button class="back" data-page="pet">← Back to Shadow</button>${heading('Budget','<button class="btn compact" data-action="budget-history">History</button>')}<section class="budget-summary" aria-label="Savings summary"><div><span>GOAL · PHP</span><b id="budget-goal" class="${sizeAmount(b.goal)}">${amount(b.goal)}</b></div><div><span>SAVINGS · PHP</span><b id="budget-balance" class="${sizeAmount(b.balance)}">${amount(b.balance)}</b></div><p>Missing <strong id="budget-missing">${money(Math.max(0,b.goal-b.balance))}</strong></p></section><nav class="budget-actions" aria-label="Budget actions"><button class="btn compact" data-action="budget-goal" aria-label="Set savings goal">Set goal</button><button class="btn compact" data-action="budget-add" aria-label="Add savings">+ Savings</button><button class="btn compact" data-action="budget-subtract" aria-label="Subtract savings">− Savings</button><button class="btn compact primary" data-action="budget-item" aria-label="Add budget item">+ Item</button></nav><div class="budget-list-head"><h2>To buy <span class="small">${b.items.length} / ${E.BUDGET_ITEMS}</span></h2><span>Total <b id="budget-total">${money(E.budgetTotal(state))}</b></span></div><div class="budget-items scroll-panel" aria-label="To-buy list">${b.items.length ? b.items.map(item=>`<div class="budget-item"><p title="${escape(item.name)}">${escape(item.name)}</p><span>${money(item.price)}</span><button class="edit-item" data-budget-edit="${escape(item.id)}" aria-label="Edit budget item ${escape(item.name)}">Edit</button></div>`).join('') : `<div class="empty">${icon('wallet')}<h2>Your list is empty</h2><p>Add something you’re saving for.</p></div>`}</div><div class="note budget-note">Savings are separate from shop points. <span id="tax-clock"></span>.</div>`;
+    return `<button class="back" data-page="utilities">← Back to Utilities</button>${heading('Budget','<button class="btn compact" data-action="budget-history">History</button>')}<section class="budget-summary" aria-label="Savings summary"><div><span>GOAL · PHP</span><b id="budget-goal" class="${sizeAmount(b.goal)}">${amount(b.goal)}</b></div><div><span>SAVINGS · PHP</span><b id="budget-balance" class="${sizeAmount(b.balance)}">${amount(b.balance)}</b></div><p>Missing <strong id="budget-missing">${money(Math.max(0,b.goal-b.balance))}</strong></p></section><nav class="budget-actions" aria-label="Budget actions"><button class="btn compact" data-action="budget-goal" aria-label="Set savings goal">Set goal</button><button class="btn compact" data-action="budget-add" aria-label="Add savings">+ Savings</button><button class="btn compact" data-action="budget-subtract" aria-label="Subtract savings">− Savings</button><button class="btn compact primary" data-action="budget-item" aria-label="Add budget item">+ Item</button></nav><div class="budget-list-head"><h2>To buy <span class="small">${b.items.length} / ${E.BUDGET_ITEMS}</span></h2><span>Total <b id="budget-total">${money(E.budgetTotal(state))}</b></span></div><div class="budget-items scroll-panel" aria-label="To-buy list">${b.items.length ? b.items.map(item=>`<div class="budget-item"><p title="${escape(item.name)}">${escape(item.name)}</p><span>${money(item.price)}</span><button class="edit-item" data-budget-edit="${escape(item.id)}" aria-label="Edit budget item ${escape(item.name)}">Edit</button></div>`).join('') : `<div class="empty">${icon('wallet')}<h2>Your list is empty</h2><p>Add something you’re saving for.</p></div>`}</div><div class="note budget-note">Savings are separate from shop points. <span id="tax-clock"></span>.</div>`;
   }
   function budgetDialog(mode) {
     const config = {
@@ -416,25 +417,39 @@
   const pressTarget = 'button:enabled, a.brand, summary, #reminders';
   function render() {
     if (state.afk) page = 'afk';
-    const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, quickdraw: quickDrawPage, fishing: fishingPage, cylinder: cylinderPage, coin: coinPage, word: wordPage, tarot: tarotPage, chat: chatPage, reader: PdfReader.screen, budget: budgetPage, tasks: tasksPage, shop: shopPage, music: musicPage };
+    const pages = { pet, arcade, snake: snakePage, guess: guessPage, rps: rpsPage, afk: afkPage, casino: casinoPage, quickdraw: quickDrawPage, fishing: fishingPage, cylinder: cylinderPage, coin: coinPage, word: wordPage, tarot: tarotPage, chat: chatPage, reader: PdfReader.screen, budget: budgetPage,
+      utilities:()=>ShadowTools.menu(icon,heading), calculator:()=>ShadowTools.calculator(heading),
+      launcher:()=>ShadowTools.launcher(heading), tasks: tasksPage, shop: shopPage, music: musicPage };
     const opening = $('.shell').dataset.page !== page;
-    if (!opening && page === 'reader') { updateLabels(); return; }
+    if (opening && $('.shell').dataset.page === 'launcher') ShadowTools.close();
+    if (!opening && ['reader','calculator','launcher'].includes(page)) { updateLabels(); return; }
     if (opening && $('.shell').dataset.page === 'reader') PdfReader.close();
     $('.shell').dataset.page = page;
     $('#main').className = `screen screen-${page}`;
     $('#main').innerHTML = pages[page]();
-    const nav = ['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : ['shop','chat','budget','reader'].includes(page) ? 'pet' : page;
+    const nav = ['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : ['shop','chat','budget','utilities','calculator','launcher','reader'].includes(page) ? 'pet' : page;
     document.querySelectorAll('.bottom-nav button').forEach(b => { b.disabled = state.afk; b.classList.toggle('active', b.dataset.page === nav); if (b.dataset.page === nav) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     if (page === 'afk') { const leave = $('[data-page="arcade"].back'); if (leave) { leave.disabled = state.afk; leave.textContent = state.afk ? 'End session to return to arcade' : '← Back to arcade'; } }
     if (page === 'snake') { drawSnake(); setupSwipe(); }
     if (page === 'music') setupMusic();
-    if (page === 'reader') PdfReader.mount($('#main'),()=>({endpoint:state.ollamaEndpoint,model:state.ollamaModel}));
+    if (page === 'calculator') ShadowTools.mountCalculator();
+    if (page === 'launcher') {
+      ShadowTools.mountLauncher({edit:editShortcuts,save,toast,escape,icon});
+      editShortcuts=false;
+    }
+    if (page === 'reader') PdfReader.mount($('#main'),config=>{
+      if (config) { state.pdfOllama={...config}; save(); }
+      const stored=state.pdfOllama;
+      return typeof stored?.endpoint==='string' && typeof stored.model==='string'
+        ? {...stored} : {endpoint:state.ollamaEndpoint,model:state.ollamaModel};
+    });
     updateLabels();
     if (opening) reveal($('#main'));
     if (page === 'chat') { const log = $('.chat-log'); log.scrollTop = log.scrollHeight; }
   }
   function updateLabels() {
     $('#balance').textContent = count(state.points);
+    if (page==='utilities') $('#utility-cat').textContent=catFrame().split('\n').slice(0,4).join('\n');
 
     if (page === 'quickdraw') { $('#quick-cooldown').textContent = state.quickDrawReadyAt > Date.now() ? 'Next duel in ' + format(state.quickDrawReadyAt - Date.now()) : 'Duel ready · 1-hour cooldown after each round.'; $('[data-action="quick-start"]').disabled = ['waiting','fire'].includes(quickDraw.phase) || state.quickDrawReadyAt > Date.now(); }
     if (page === 'word') { const w = E.dailyWord(); $('#daily-word').textContent = w.word; $('#word-meaning').textContent = w.meaning; $('#word-example').textContent = w.example; $('#word-date').textContent = new Date().toLocaleDateString([], {year:'numeric',month:'long',day:'numeric'}); }
@@ -474,7 +489,7 @@
     dialog('A little something tasty.', `<p>Hunger: ${state.hunger} / 150${state.hunger === 0 ? ' · Shadow is full right now.' : ''}</p>${foodRows()}<button class="btn full" data-action="shop-from-feed">${icon('bag')} Visit the pantry</button>`, 'feed');
   }
   function about() {
-    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.7</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>When the two-hour tax countdown runs out, shop points reset to zero. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and Budget screens unless AFK is on. Chat pauses both hunger and tax while the app is visible. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress and budget data stay on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
+    dialog('About Shadow the Cat', `<p>Shadow the Cat <strong class="accent">4.0.8</strong><br>Previously GameFun. Inspired by Shadow the Cat Termigotchi.</p><button class="btn full" data-action="tutorial">${icon('play')} Replay tutorial</button><div class="about-divider"></div><label class="switch-row"><span>Care reminders<br><small class="muted">An occasional nudge to check Shadow’s bowl</small></span><span class="reminder-control"><span class="reminder-arrow" aria-hidden="true">→</span><input id="reminders" type="checkbox" aria-label="Care reminders" ${state.reminders ? 'checked' : ''}></span></label><p>Progress saves automatically on this device. Hunger, food cooldowns, tax and AFK sessions continue while you’re away. Active games pause when you leave; Quick Draw duels and fishing casts are cancelled. Quick Draw has a one-hour cooldown after each played or abandoned duel.</p><p>Shadow gets 50 hungrier every 8 hours. At 150 hunger while awake, Shadow passes away. Ordinary sleep/wake keeps your hunger timer and food bonuses. Sleep gives a 24-hour grace period after hunger reaches 150; waking from that grace gives one feeding hour. A fresh start keeps your food, tasks and records.</p><p>When the two-hour tax countdown runs out, shop points reset to zero. Spend them in the pantry before tax time!</p><p>Hunger pauses in visible arcade, shop, feeding, music and Budget screens unless AFK is on. Chat pauses both hunger and tax while the app is visible. It resumes in the background. Reminders are approximate and Android may delay them. Force-stopping the app also stops reminders and music until you open it again.</p><p>Pet progress and budget data stay on this device. Chat messages go to the local Ollama server you choose. No account. No ads. Uninstalling removes your saved progress.</p>`, 'about');
   }
   function tutorial() {
     const steps = [
@@ -520,6 +535,7 @@
       press(el,box.left+box.width/2,box.top+box.height/2);
     }
     advance();
+    if (el.id==='tool-edit') { editShortcuts=true;go('launcher');return; }
     if (el.dataset.page) { go(el.dataset.page); return; }
     if (el.classList.contains('brand')) { ev.preventDefault(); go('pet'); return; }
     if (el.dataset.dir) { const [x, y] = el.dataset.dir.split(',').map(Number); snake.steer(x, y); return; }
@@ -642,9 +658,11 @@
   });
   window.GameFunLifecycle = active => {
     if (!active) { PdfReader.pause(); advance(); visible = false; running = false; cancelRounds(); if (page === 'chat') { cancelChat(); chat.error = 'Request cancelled while the app was away.'; } save(); }
-    else { advance(false); visible = true; refreshMusic(); render(); if (modal === 'feed') feedDialog(); save(); }
+    else { advance(false); visible = true; refreshMusic(); render(); if(page==='launcher') ShadowTools.refresh(); if (modal === 'feed') feedDialog(); save(); }
   };
-  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (state.afk) { toast('End AFK session before switching screens.'); return true; } if (page === 'reader' && PdfReader.back()) return true; if (page !== 'pet') { go(['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
+  window.GameFunBack = () => { if (modal) { closeDialog(); return true; } if (state.afk) { toast('End AFK session before switching screens.'); return true; } if (page === 'reader' && PdfReader.back()) return true;
+    if (page==='launcher' && ShadowTools.back()) return true;
+    if (['budget','launcher','calculator'].includes(page)) { go('utilities');return true; } if (page !== 'pet') { go(['snake', 'guess', 'rps', 'afk', 'casino', 'quickdraw', 'fishing', 'cylinder', 'coin', 'word', 'tarot'].includes(page) ? 'arcade' : 'pet'); return true; } save(); return false; };
   window.NativeMessage = text => { toast(text); refreshMusic(); if (page === 'music') render(); };
   document.addEventListener('visibilitychange', () => window.GameFunLifecycle(!document.hidden));
   window.addEventListener('pagehide', () => window.GameFunLifecycle(false));

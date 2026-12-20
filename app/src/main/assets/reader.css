@@ -108,6 +108,17 @@
 .pdf-assistant[open]{display:flex;flex-direction:column;gap:10px;max-height:94dvh;height:min(735px,94dvh);padding:16px}
 .pdf-assistant [hidden]{display:none!important}
 .pdf-assistant .dialog-head{margin:0}
+.pdf-assistant[open]{overflow-y:auto}
+.pdf-assistant>*:not(#ask-log){flex-shrink:0}
+#ask-settings{background:var(--panel);border:1px solid var(--edge);padding:8px 10px;border-radius:12px}
+#ask-settings summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--highlight)}
+#ask-connection{float:right;font-size:11px;font-weight:500;color:var(--accent)}
+#ask-settings .form-row,#ask-settings label{display:flex;gap:8px;margin:7px 0 0;align-items:center}
+#ask-settings label{color:var(--muted);font-size:12px}
+#ask-model-list{background:var(--soft);color:var(--ink);border:1px solid var(--edge);border-radius:9px;flex:1;min-width:0;padding:6px}
+#ask-endpoint{min-width:0;font-size:12px;height:35px}
+#ask-settings .btn{height:35px;min-height:35px}
+@media(max-height:565px){.pdf-assistant:has(#ask-settings[open]) #ask-log:has(.empty){display:none}}
 #ask-source,#ask-model{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--muted)}
 #ask-mode{color:var(--ink);background:var(--soft);border:1px solid var(--edge);border-radius:11px;padding:10px;font:inherit}
 #ask-log{min-height:60px!important}

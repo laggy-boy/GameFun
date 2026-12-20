@@ -1,13 +1,13 @@
-# Release Shadow the Cat 4.0.7 on GitHub
+# Release Shadow the Cat 4.0.8 on GitHub
 
-The Android package is `com.gamefun.shadow`, version name `4.0.7`, version code `13`, minimum Android 8.0/API 26, target API 36. Keep the same package ID and existing signing key so existing users can upgrade without uninstalling or losing data.
+The Android package is `com.gamefun.shadow`, version name `4.0.8`, version code `14`, minimum Android 8.0/API 26, target API 36. Keep the same package ID and existing signing key so existing users can upgrade without uninstalling or losing data.
 
 ## Local APK
 
 1. Build with `./scripts/build.ps1 -Release`.
-2. Install `release/Shadow-the-Cat-v4.0.7.apk` on a physical Android device and follow [the device checklist](#device-checklist).
+2. Install `release/Shadow-the-Cat-v4.0.8.apk` on a physical Android device and follow [the device checklist](#device-checklist).
 3. Push the reviewed source to `laggy-boy/GameFun`. All generated tools, build outputs, and private signing files are excluded by `.gitignore`.
-4. Create a GitHub release tagged `v4.0.7`, title it **Shadow the Cat 4.0.7**, and attach `Shadow-the-Cat-v4.0.7.apk` and `Shadow-the-Cat-v4.0.7.apk.sha256`. Use `RELEASE_NOTES.md` as the release description.
+4. Create a GitHub release tagged `v4.0.8`, title it **Shadow the Cat 4.0.8**, and attach `Shadow-the-Cat-v4.0.8.apk` and `Shadow-the-Cat-v4.0.8.apk.sha256`. Use `RELEASE_NOTES.md` as the release description.
 
 The APK is signed with a locally generated, dedicated release key, not Android’s debug key. **Privately back up `.signing/gamefun-release.jks` and `signing.properties` together.** The password is generated randomly and stored in that ignored properties file. Losing the key prevents compatible updates. Do not upload either file, or a zip of this entire working folder, to GitHub.
 
@@ -22,7 +22,7 @@ Configure these repository Actions secrets before running the signed release wor
 - `ANDROID_KEY_ALIAS`: `gamefun` for the generated key.
 - `ANDROID_KEY_PASSWORD`: `keyPassword` from `signing.properties`.
 
-The included `release.yml` is started explicitly from GitHub Actions using Run workflow, with tag v4.0.7. It runs tests, builds and verifies a signed APK, and publishes the release. It does not rerun on a tag created while publishing a locally built release. For local publication, scripts/github-release.ps1 -Publish uploads the signed APK, source archive, and checksums using Git Credential Manager. It refuses to overwrite an existing release or publish uncommitted/unpushed changes.
+The included `release.yml` is started explicitly from GitHub Actions using Run workflow, with tag v4.0.8. It runs tests, builds and verifies a signed APK, and publishes the release. It does not rerun on a tag created while publishing a locally built release. For local publication, scripts/github-release.ps1 -Publish uploads the signed APK, source archive, and checksums using Git Credential Manager. It refuses to overwrite an existing release or publish uncommitted/unpushed changes.
 
 For an existing key, create an ignored `signing.properties`:
 
@@ -41,6 +41,9 @@ CI can instead provide `GAMEFUN_KEYSTORE` (absolute key path), `GAMEFUN_STORE_PA
 - Edit a budget price, mark it as done, restart and check the purchase and balance in History. Verify that removing a different item leaves savings untouched.
 - Switch between Page and Text during narration. Check the highlight at different zoom levels and after a page turn.
 - In an open PDF, test Ask Shadow against a local model. Check the current page, a multi-page summary, cancellation, follow-ups and history isolation across two PDFs and regular chat.
+- Check Utilities on a small screen. Open Budget and return via Back. Test calculator percentages, division by zero and clearing on exit.
+- Add installed apps to App Launcher. Check icons, opening apps, returning via Recents, reordering, removing and restoring shortcuts after restarting.
+- Connect directly in Ask Shadow, switch models, close and reopen a PDF and confirm the regular Chat model stays unchanged.
 - Test PDF opening, zoom, history and removal, and reopen after restarting. Check Read aloud with an installed voice, including highlighting and automatic page turns.
 - Install the signed APK; verify all four tabs, food purchases, tasks, Snake touch controls, Guess the Number, Rock Paper Scissors, AFK, and Lucky slots.
 - On a fresh install and an upgrade from the old automatic localhost setting, confirm the local server field is empty. Empty Connect must show a prompt without making a request. Type an address, reopen, and confirm it is retained. Clear it, reopen, and confirm it stays empty.
@@ -64,7 +67,7 @@ CI can instead provide `GAMEFUN_KEYSTORE` (absolute key path), `GAMEFUN_STORE_PA
 - Switch Android’s 12/24-hour clock setting and verify Home follows the actual local clock. Confirm Home has no AFK rewards card and Shadow uses its original terminal poses.
 - Scan a library with more than 50 MP3s, including an SD card if present; search for and play a track near the end. Repeat the scan and check for duplicates.
 - Choose a folder with MP3s nested several levels deep. Reopen the app and rescan. Deny audio permission and verify folder scanning and individual import still work.
-- Install the signed 4.0.7 over earlier releases without uninstalling and verify the pet, food, tasks, points, Snake board, and existing music imports remain.
+- Install the signed 4.0.8 over earlier releases without uninstalling and verify the pet, food, tasks, points, Snake board, and existing music imports remain.
 - Grant care notifications, leave the app, and check a reminder. Deny permission and verify the rest of the app still works.
 - Rotate, try a small screen and increased font size, reboot, and reopen. Confirm progress is retained.
 - Test a future signed upgrade with an increased version code. Never substitute a new signing key for an existing release.

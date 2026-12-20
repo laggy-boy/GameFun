@@ -212,7 +212,7 @@ test('home status and centered menu fit on one screen at phone and landscape siz
 });
 test('all app controls fit on a small screen while long lists scroll inside their panels', async ({ page }) => {
   await page.setViewportSize({width:320,height:480});
-  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw','coin','cylinder','fishing','word','tarot','chat','budget','reader']) {
+  for (const screen of ['arcade','shop','tasks','music','snake','guess','rps','afk','casino','quickdraw','coin','cylinder','fishing','word','tarot','chat','budget','utilities','calculator','launcher','reader']) {
     await seed(page,{page:screen,points:100, tasks:Array.from({length:10},(_,i)=>({id:String(i),text:`Task ${i+1}`}))});
     const size = await page.locator('#main').evaluate(el => ({height:el.clientHeight,content:el.scrollHeight}));
     expect(size.content, `${screen} fits without scrolling the page`).toBeLessThanOrEqual(size.height + 1);
@@ -657,7 +657,7 @@ async function budgetValue(page,action,label,value){
 }
 
 test('Budget saves PHP goals, exact savings changes, and to-buy totals independently of shop points',async({page})=>{
-  await seed(page,{points:150});await page.getByRole('button',{name:'Open budget app',exact:true}).click();
+  await seed(page,{points:150});await page.getByRole('button',{name:'Utilities',exact:true}).click();await page.getByRole('button',{name:'Budget',exact:true}).click();
   await budgetValue(page,'Set savings goal','Goal balance (PHP)','1000.50');
   await page.evaluate(()=>window.previousBudgetForm.requestSubmit());await expect(page.locator('#budget-balance')).toHaveText('0.00');
   await budgetValue(page,'Add savings','Amount to add (PHP)','100.10');
@@ -671,6 +671,8 @@ test('Budget saves PHP goals, exact savings changes, and to-buy totals independe
   await expect(page.locator('#budget-goal')).toHaveText('1,000.50');await expect(page.locator('#budget-balance')).toHaveText('75.25');await expect(page.locator('.budget-item')).toHaveCount(2);await expect(page.locator('#balance')).toHaveText('150');
   await page.getByRole('button',{name:'Edit budget item Headphones',exact:true}).click();await page.getByRole('button',{name:'Remove',exact:true}).click();await expect(page.locator('#budget-total')).toHaveText('PHP 10.10');await expect(page.locator('#budget-balance')).toHaveText('75.25');
   await page.screenshot({path:'.qa/screenshots/budget.png'});
+  expect(await page.evaluate(()=>window.GameFunBack())).toBe(true);
+  await expect(page.locator('.screen-utilities')).toBeVisible();
   expect(await page.evaluate(()=>window.GameFunBack())).toBe(true);await expect(page.locator('.pet-room')).toBeVisible();
 });
 

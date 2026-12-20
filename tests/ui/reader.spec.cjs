@@ -219,6 +219,50 @@ test('Ask Shadow is scoped to each PDF, sends only on demand and discards cancel
   await expect(page.locator('#ask-log')).not.toContainText('Notes 2');
 });
 
+
+test('PDF connects without visiting Chat and keeps the PDF model separate',async({page})=>{
+  await page.addInitScript(()=>{
+    const key='gamefun-v1';
+    window.requests=[];
+    window.Android={
+      loadState:()=>localStorage.getItem(key),saveState:v=>{localStorage.setItem(key,v);return true;},
+      musicStatus:()=>JSON.stringify({revision:0}),musicLibrary:()=>'[]',
+      ollamaModels(endpoint,id){
+        requests.push({endpoint,id});
+        setTimeout(()=>NativeAIReply(id,JSON.stringify({models:['first','study']})),20);
+      },
+      ollamaPdf(endpoint,model,prompt,id){
+        requests.push({endpoint,model,prompt,id});
+        setTimeout(()=>NativeAIReply(id,JSON.stringify({content:'Study notes'})),10);
+      },cancelOllama(){}
+    };
+  });
+  await page.reload();
+  await open(page);
+  await page.locator('#pdf-ask').click();
+  await expect(page.locator('#ask-endpoint')).toHaveValue('');
+  await expect(page.locator('#ask-send')).toBeDisabled();
+  await page.locator('#ask-connect').click();
+  await expect(page.locator('#ask-status')).toContainText('Enter your local');
+  await page.locator('#ask-endpoint').fill('http://127.0.0.1:11434');
+  await page.locator('#ask-connect').click();
+  await expect(page.locator('#ask-connection')).toHaveText('Connected');
+  await page.locator('#ask-model-list').selectOption('study');
+  await shot(page,'demo-connection');
+  await page.locator('#ask-send').click();
+  await expect(page.locator('#ask-log')).toContainText('Study notes');
+  expect(await page.evaluate(()=>requests[1].model)).toBe('study');
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('gamefun-v1')).ollamaModel)).toBe('');
+  await page.reload();
+  await page.locator('.pdf-reopen').first().click();
+  await page.locator('#pdf-ask').click();
+  await expect(page.locator('#ask-model')).toHaveText('study');
+  await expect(page.locator('#ask-endpoint')).toHaveValue('http://127.0.0.1:11434');
+  await page.locator('#ask-settings summary').click();
+  await page.locator('#ask-endpoint').fill('');
+  await expect(page.locator('#ask-send')).toBeDisabled();
+});
+
 test('Ask Shadow reads long documents in sections and combines notes',async({page})=>{
   await installPdfAI(page);
   const line=Array(18).fill('reading reading reading reading').join('|');

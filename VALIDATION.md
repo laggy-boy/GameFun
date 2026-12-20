@@ -1,9 +1,9 @@
-# Shadow the Cat 4.0.7 validation
+# Shadow the Cat 4.0.8 validation
 
 ## Completed locally
 
 - **45 game-engine tests:** original pet/AFK/tax/food/Snake rules, v1 save migration, Guess the Number rewards/hints/input handling, all RPS combinations, drawn/lost matches, and prevention of duplicate rewards after restoring completed games.
-- **56 Playwright UI tests:** navigation at widths 320/390/600, tasks and escaped text, purchases/feeding, new-game persistence and rewards, Memory removal with retained possessions, Snake/background recovery, AFK catch-up, sleep/reset/back behavior, slots, and both new games at 320 pixels wide.
+- **59 Playwright UI tests:** navigation at widths 320/390/600, tasks and escaped text, purchases/feeding, new-game persistence and rewards, Memory removal with retained possessions, Snake/background recovery, AFK catch-up, sleep/reset/back behavior, slots, and both new games at 320 pixels wide.
 - **Large-library UI:** a mocked native bridge supplies 6,000 tracks. The test scrolls to, searches for, and plays track 6,000, checks its actual playback index, and exercises the Scan device action.
 - **21 native Java catalog checks:** 10,000 tracks retained, selecting beyond track 50, duplicate scans, equivalent-file keys, uncapped imports, selection after sorting, stale scanned-entry replacement, manual-import preservation, and MP3 detection, hidden-track skipping in both directions, wraparound, all-hidden handling, and preservation of hidden identity after rescans/provider normalization.
 - Existing engine checks cover every Quick Draw reward tier, random limits and waiting delays, strict tie/loss boundaries, input before a rendered cue, repeated shots, cancellation, score overflow protection, and saved best/tutorial migration.
@@ -15,6 +15,7 @@
 - New budget engine tests cover exact centavo parsing, fractional input rejection, bounds and overdrafts, list totals/removal, saved-data migration/sanitization, and independence from game points, tax, and pet revival.
 - New budget UI checks cover PHP calculations and persistence, safe item names, invalid entries, prevention of stale closed-form submissions, maximum amounts, 100-item internal scrolling, and the nine-button Home layout.
 - Chat timer checks cover paused hunger/tax while visible or awaiting models, normal cooldown progress, tax due before entry, leaving chat, background catch-up, sleep grace, and clock rollback.
+- Utilities checks cover calculator operations, percentages, errors, clearing on exit, and Back navigation. A simulated Android catalog exercises shortcut selection, ordering, launching and removal. The PDF connection test checks setup from a blank address, remembered settings and a separate model from regular Chat.
 - Purchase tests cover edited prices, insufficient savings, duplicate submission and the 1,000-entry history limit. Playback tests exercise the position slider with a simulated music service.
 - Reader tests compare the highlighted word's bounds with the source page at two zoom levels. Ask Shadow tests check page scope, conversation persistence and isolation, cancellation, and combining sections of a nine-page document using simulated replies.
 - PDF tests generate sample documents, check history, removal and resume after reload, and verify word and passage highlighting, scrolling, rate changes, cancellation and automatic page turns with simulated voice callbacks.
@@ -26,13 +27,13 @@
 - Layout tests verify Home at 320×480, 320×568, 360×592, 390×760, and 640×360, plus every app screen at 320×480. Task/music panels retain internal scrolling without moving the page controls. Fake-clock tests verify the live main-screen clock and tax rollover.
 - Signed Android release build and release lint passed with zero errors. Informational warnings remain for the pinned build toolchain and the deliberately enabled, restricted local WebView.
 - Android APK signature verified, and the signing certificate compared with the version 1.0.0 APK to ensure upgrade identity is unchanged.
-- APK manifest checked for package `com.gamefun.shadow`, display name `Shadow the Cat`, version name `4.0.7`, version code `13`, minimum SDK 26, and target SDK 36.
+- APK manifest checked for package `com.gamefun.shadow`, display name `Shadow the Cat`, version name `4.0.8`, version code `14`, minimum SDK 26, and target SDK 36.
 - APK/source archive SHA-256 checksums generated and verified. Public source archive checked for required source files and exclusion of signing files, private keys, caches, and build outputs.
 - Browser screenshots of Home, Arcade, Guess the Number, RPS, Music, Tutorial, and Quick Draw rendered for visual inspection.
 
 ## Physical-device checks still required
 
-Physical-device checks have not been run for this release. Test the Android document picker, persistence across restarts, installed voice output and word timing on a phone. The MediaStore query, recursive DocumentsProvider traversal, Android audio/storage permission prompts, persisted grants after reboot, real screen-off playback, notification delivery, and actual installation over earlier releases have **not** been exercised on Android here. The native catalog tests verify playlist logic; the browser tests use a mocked bridge and cannot prove Android provider or process-manager behavior. Follow the device checklist in `RELEASE.md` before relying on those OS integrations.
+Physical-device checks have not been run for this release. Installed app discovery, icon rendering and switching to other apps need testing on Android. Test the Android document picker, persistence across restarts, installed voice output and word timing on a phone. The MediaStore query, recursive DocumentsProvider traversal, Android audio/storage permission prompts, persisted grants after reboot, real screen-off playback, notification delivery, and actual installation over earlier releases have **not** been exercised on Android here. The native catalog tests verify playlist logic; the browser tests use a mocked bridge and cannot prove Android provider or process-manager behavior. Follow the device checklist in `RELEASE.md` before relying on those OS integrations.
 
 The Android clock preference formatter, persisted hidden-track preferences, and service stopping/skipping behavior also need a physical-device check. Their Java code compiles and passes lint; UI tests use a simulated native bridge.
 
